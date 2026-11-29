@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -23,6 +23,10 @@
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 'BIZ UDPGothic',system-ui,sans-serif;overflow-x:clip}
 button,select,input,textarea{font:inherit;color:inherit}
+html{touch-action:manipulation;-webkit-text-size-adjust:100%}
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+input,textarea{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+select,input,textarea{font-size:16px!important}
 .top{padding-top:calc(10px + env(safe-area-inset-top))!important;padding-left:max(14px,env(safe-area-inset-left))!important;padding-right:max(14px,env(safe-area-inset-right))!important}
 .top{position:sticky;top:0;z-index:6;background:var(--top);color:#fff;display:flex;align-items:center;gap:10px;padding:10px 14px;flex-wrap:wrap}
 .top h1{flex:1;margin:0;font-size:18px;line-height:1.2}
@@ -656,7 +660,7 @@ function drawSheet(){const {r,c}=sel,cell=prog.rows[r][c],out=c===NC,K=out?KO:KC
   <div id="dbox">
    <div class="f"><label for="dv">デバイス(X・Yは16進、M・T・Cは10進。SM400=常時ON、SM412=1秒クロック)</label>
     <div class="row" style="margin-bottom:6px">${'XYMTC'.split('').map(l=>`<button class="btn lt" data-l="${l}">${l}</button>`).join('')}</div>
-    <input id="dv" autocomplete="off" autocapitalize="characters" spellcheck="false"></div>
+    <div class="row" style="flex-wrap:nowrap"><input id="dv" autocomplete="off" autocapitalize="characters" spellcheck="false" style="flex:1"><select class="btn" id="pick" aria-label="試験盤の機器から選ぶ" style="max-width:170px"></select></div></div>
    <div class="f" id="kbox"><label for="kn" id="klab">設定値 K</label><input id="kn" type="number" inputmode="numeric" min="0"></div>
    <div class="f"><label for="cmt">コメント(同じデバイス全体に付きます)</label><input id="cmt" maxlength="16"></div>
    <div class="f" id="itbox"><label>入力の種類</label><div class="row"><button class="btn" data-it="pb">押ボタン(押す間ON)</button><button class="btn" data-it="sw">切換スイッチ</button><button class="btn" data-it="es">非常停止(押しロック)</button></div></div>
@@ -668,11 +672,12 @@ function drawSheet(){const {r,c}=sel,cell=prog.rows[r][c],out=c===NC,K=out?KO:KC
   <div id="ibox">
    <div class="f"><label>命令</label><div class="pal c4">${Object.keys(SPEC).map(o=>`<button data-op2="${esc(o)}">${esc(o)}</button>`).join('')}</div></div>
    <label class="chk"><input type="checkbox" id="ip"${cell.p?' checked':''}> パルス実行(〇〇P)… 立上りで1回だけ実行</label>
-   <p class="hint" id="ihelp" style="margin:4px 0 0"></p><div id="iargs"></div></div>
+   <p class="hint" id="ihelp" style="margin:4px 0 0"></p><div id="iargs"></div>
+   <div class="f"><select class="btn" id="pickW" aria-label="試験盤の機器から選ぶ" style="width:100%"></select></div></div>
   <p class="hint" id="opnd" style="margin:8px 0 0">オペランド:K10=10進定数、H1F=16進定数、D0=データレジスタ、K4X10=X10〜X1Fの16点(K1〜K4で4〜16点)、T0・C0=現在値</p>
   <p class="err" id="err"></p>
   <div class="ops"><button class="btn" data-op="up">上に行を挿入</button><button class="btn" data-op="dn">下に行を挿入</button><button class="btn" data-op="del">この行を削除</button></div>`;
-  $('#dv').value=cell.d;$('#kn').value=cell.n||'';
+  $('#dv').value=cell.d;$('#kn').value=cell.n||'';lastArg=0;
   const qa=cell.args||[];$('#q0').value=qa[0]||'';$('#q1').value=qa[1]||'';buildArgs(cell);syncSheet();
   $('#shx').onclick=closeSheet;
   sh.querySelectorAll('.pal button[data-k]').forEach(b=>b.onclick=()=>{const k=b.dataset.k;cell.k=k;
@@ -682,6 +687,11 @@ function drawSheet(){const {r,c}=sel,cell=prog.rows[r][c],out=c===NC,K=out?KO:KC
     if(k==='i'&&!SPEC[cell.op]){cell.op='MOV';cell.args=['K0','D0'];cell.p=false;buildArgs(cell)}
     if(out&&isOutK(k))fillToCoil(r);
     sh.querySelectorAll('.pal button[data-k]').forEach(x=>x.classList.toggle('on',x===b));syncSheet();commit()});
+  const pk=$('#pick');pk.innerHTML='<option value="">試験盤から選ぶ</option>'+PICK_BIT.filter(k=>pn[k]).map(k=>`<option value="${k}">${esc(PN_LAB[k])}(${esc(pn[k])})</option>`).join('');
+  pk.onchange=()=>{const k=pk.value;if(!k)return;const d=pn[k];cell.d=d;$('#dv').value=d;if(!prog.cm[d])prog.cm[d]=PN_LAB[k].replace(/\(.*\)/,'').replace(/\s+/g,'');pk.value='';$('#cmt').value=prog.cm[d];syncSheet();commit()};
+  const pw=$('#pickW');pw.innerHTML='<option value="">試験盤から選ぶ(入力中の欄に入ります)</option>'+pickWords().map(([n,v])=>`<option value="${esc(v)}">${esc(n)}(${esc(v)})</option>`).join('');
+  pw.onchange=()=>{const v=pw.value;if(!v)return;const el=$('#ia'+lastArg)||$('#ia0');if(el){el.value=v;el.dispatchEvent(new Event('input'))}pw.value='';
+    if(!prog.cm[v]){const n=pickWords().find(e=>e[1]===v);if(n)prog.cm[v]=n[0]}};
   sh.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{const dv=$('#dv');let n=dv.value.replace(/^[A-Z]+/i,'');if(!n)n='0';dv.value=b.dataset.l+n;dv.dispatchEvent(new Event('input'));dv.focus()});
   $('#dv').oninput=e=>{cell.d=canon(e.target.value.trim().toUpperCase());syncSheet();commit()};
   $('#kn').oninput=e=>{cell.n=Math.max(0,Math.floor(+e.target.value||0));syncSheet();commit()};
@@ -700,10 +710,15 @@ function drawSheet(){const {r,c}=sel,cell=prog.rows[r][c],out=c===NC,K=out?KO:KC
 function fillToCoil(r){const row=prog.rows[r],up=prog.rows[r-1];let st=0;
   for(let i=0;i<NC;i++){if(row[i].k)st=i+1;if(row[i].v||(up&&up[i].v))st=Math.max(st,i+1)}
   for(let i=st;i<NC;i++)if(!row[i].k)row[i]={...row[i],k:'h',d:''}}
+const PICK_BIT=['LS1','LS2','LS3','LS4','LS5','PB1','PB2','PB3','PB4','PB5','SS0','SS1','RY1','RY2','PL1','PL2','PL3','PL4'];
+function pickWords(){const w=[];if(pn.DSW)w.push(['DSW','K1'+pn.DSW]);if(pn.DPL1)w.push(['DPL1','K1'+pn.DPL1]);if(pn.DPL2)w.push(['DPL2','K1'+pn.DPL2]);
+  if(pn.DPL1&&pn.DPL2&&hx(pn.DPL1,4)===pn.DPL2)w.push(['DPL1+2(2桁)','K2'+pn.DPL1]);
+  const ls=['LS3','LS4','LS5'].map(k=>pn[k]);if(ls[0]&&ls[1]===hx(ls[0],1)&&ls[2]===hx(ls[0],2))w.push(['LS3〜5(+次の1点)','K1'+ls[0]]);return w}
+let lastArg=0;
 function buildArgs(cell){const sp=SPEC[cell.op];const box=$('#iargs');if(!box)return;if(!sp){box.innerHTML='';return}
   const L={s:sp.filter(t=>t==='s').length>1?['S1','S2']:['S'],d:['D'],n:['n(回転ビット数 K1〜K15)']},cnt={s:0,d:0,n:0};
   box.innerHTML=sp.map((t,i)=>`<div class="f"><label for="ia${i}">${L[t][cnt[t]++]}</label><input id="ia${i}" autocomplete="off" autocapitalize="characters" spellcheck="false"></div>`).join('');
-  sp.forEach((t,i)=>{const el=$('#ia'+i);el.value=(cell.args||[])[i]||'';el.oninput=e=>{cell.args=[...(cell.args||[])];cell.args[i]=e.target.value.trim().toUpperCase();syncSheet();commit()}})}
+  sp.forEach((t,i)=>{const el=$('#ia'+i);el.onfocus=()=>{lastArg=i};el.value=(cell.args||[])[i]||'';el.oninput=e=>{cell.args=[...(cell.args||[])];cell.args[i]=e.target.value.trim().toUpperCase();syncSheet();commit()}})}
 function syncSheet(){const cell=prog.rows[sel.r][sel.c],k=cell.k,d=cell.d,t=d[0];
   $('#dbox').classList.toggle('hide',!k||!BITK.includes(k));
   $('#qbox').classList.toggle('hide',k!=='q');$('#ibox').classList.toggle('hide',k!=='i');$('#opnd').classList.toggle('hide',k!=='q'&&k!=='i');
@@ -742,17 +757,42 @@ $('#bPanel').onclick=()=>{const cv=prog.cv;const ls=[0,1,2,3].map(i=>cv.ls[i]||[
   sh.querySelectorAll('input').forEach(el=>el.oninput=apply);
   ov.classList.add('show');$('#shx').onclick=()=>{if(before!==JSON.stringify(prog))pushUndo(before);ov.classList.remove('show')}};
 /* 保存・読込 */
-$('#bIO').onclick=()=>{sh.innerHTML=`<div class="shh"><b>保存・読込</b><button class="btn" id="shx">閉じる</button></div>
-  <p style="margin:0;font-size:14px;color:var(--mut)">回路はこのブラウザに自動保存されています。別の端末へ移すときは、下の文字をコピーして、移した先で貼り付けて「読み込む」を押してください。</p>
-  <div class="f"><textarea id="ta" spellcheck="false"></textarea></div>
-  <div class="ops"><button class="btn pri" id="cp">コピー</button><button class="btn" id="ld">貼り付けた内容を読み込む</button></div><p class="err" id="ioerr"></p>`;
-  const ta=$('#ta');ta.value=JSON.stringify(prog);ov.classList.add('show');
+const LIB='ladder-lib-v1';
+const libGet=()=>{try{const a=JSON.parse(localStorage.getItem(LIB)||'[]');return Array.isArray(a)?a:[]}catch(e){return[]}};
+const libSet=a=>{try{localStorage.setItem(LIB,JSON.stringify(a));return true}catch(e){return false}};
+const stamp=t=>{const d=new Date(t),z=n=>String(n).padStart(2,'0');return`${d.getMonth()+1}/${d.getDate()} ${z(d.getHours())}:${z(d.getMinutes())}`};
+function loadProg(p,msg){pushUndo(JSON.stringify(prog));prog=p;save();if(mode!=='edit')setMode('edit');refresh();ov.classList.remove('show')}
+$('#bIO').onclick=()=>{drawIO();ov.classList.add('show')};
+function drawIO(){const lib=libGet().sort((a,b)=>b.t-a.t);
+  sh.innerHTML=`<div class="shh"><b>保存・読込</b><button class="btn" id="shx">閉じる</button></div>
+  <div class="f"><label for="nm">名前を付けてこの端末に保存</label><div class="row" style="flex-wrap:nowrap"><input id="nm" maxlength="40" placeholder="例:2級 練習問題Ⅰ" style="flex:1"><button class="btn pri" id="sv">保存</button></div></div>
+  <p class="err" id="ioerr"></p>
+  <div class="f"><label>保存した回路(タップで開く)</label>${lib.length?`<div style="display:flex;flex-direction:column;gap:6px">${lib.map((e,i)=>`<div class="row" style="flex-wrap:nowrap;align-items:center"><button class="btn" data-op3="open" data-i="${i}" style="flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(e.n)} <small style="color:var(--mut);font-weight:400">${stamp(e.t)}</small></button><button class="btn" data-op3="del" data-i="${i}" aria-label="削除">削除</button></div>`).join('')}</div>`:'<p class="hint" style="margin:0">まだありません</p>'}</div>
+  <div class="ops"><button class="btn" id="fx">ファイルに書き出す</button><label class="btn" style="display:inline-flex;align-items:center">ファイルから読み込む<input type="file" id="fi" accept=".json,application/json,text/plain" style="display:none"></label></div>
+  <details style="margin-top:12px"><summary class="hint" style="margin:0">文字でコピー・貼り付け</summary>
+   <div class="f"><textarea id="ta" spellcheck="false"></textarea></div>
+   <div class="ops"><button class="btn" id="cp">コピー</button><button class="btn" id="ld">貼り付けた内容を読み込む</button></div></details>`;
+  const msg=t=>$('#ioerr').textContent=t;
+  $('#nm').value=prog.name||'';
   $('#shx').onclick=()=>ov.classList.remove('show');
-  $('#cp').onclick=()=>{ta.select();navigator.clipboard?.writeText(ta.value).then(()=>$('#ioerr').textContent='コピーしました',()=>{try{document.execCommand('copy');$('#ioerr').textContent='コピーしました'}catch(e){$('#ioerr').textContent='選択済みです。長押しでコピーしてください'}})};
-  $('#ld').onclick=()=>{let p=null;try{p=norm(JSON.parse(ta.value))}catch(e){}
-    if(!p){$('#ioerr').textContent='読み込めませんでした。コピーした文字をそのまま貼り付けてください';return}
-    pushUndo(JSON.stringify(prog));prog=p;save();refresh();ov.classList.remove('show')}};
+  $('#sv').onclick=()=>{const n=$('#nm').value.trim();if(!n){msg('名前を入れてください');return}
+    const a=libGet(),i=a.findIndex(e=>e.n===n),ent={n,t:Date.now(),p:{...prog,name:n}};if(i>=0)a[i]=ent;else a.push(ent);
+    prog.name=n;save();refresh();if(libSet(a)){drawIO();$('#ioerr').textContent='「'+n+'」を保存しました'}else msg('保存できませんでした(容量不足の可能性があります)')};
+  sh.querySelectorAll('[data-op3]').forEach(b=>b.onclick=()=>{const e=lib[+b.dataset.i];if(!e)return;
+    if(b.dataset.op3==='open'){const p=norm(e.p);if(p)loadProg(p);else msg('この回路は読み込めませんでした')}
+    else{if(b.dataset.armed){libSet(libGet().filter(x=>!(x.n===e.n&&x.t===e.t)));drawIO()}else{b.dataset.armed='1';b.textContent='もう一度押すと削除';b.classList.add('stop')}}});
+  $('#fx').onclick=async()=>{const n=(prog.name||'ladder').replace(/[\\/:*?"<>|]/g,'_'),txt=JSON.stringify(prog),f=new File([txt],n+'.json',{type:'application/json'});
+    try{if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:n});return}}catch(e){if(e&&e.name==='AbortError')return}
+    try{const u=URL.createObjectURL(f),a=document.createElement('a');a.href=u;a.download=f.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);msg('書き出しました')}catch(e){msg('この画面では書き出せません。「文字でコピー」を使ってください')}};
+  $('#fi').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();
+    r.onload=()=>{let p=null;try{p=norm(JSON.parse(r.result))}catch(_){}if(p){if(!p.name)p.name=f.name.replace(/\.[^.]+$/,'');loadProg(p)}else msg('このファイルは読み込めませんでした')};r.readAsText(f)};
+  const ta=$('#ta');ta.value=JSON.stringify(prog);
+  $('#cp').onclick=()=>{ta.select();navigator.clipboard?.writeText(ta.value).then(()=>msg('コピーしました'),()=>{try{document.execCommand('copy');msg('コピーしました')}catch(e){msg('選択済みです。長押しでコピーしてください')}})};
+  $('#ld').onclick=()=>{let p=null;try{p=norm(JSON.parse(ta.value))}catch(e){}if(!p){msg('読み込めませんでした。コピーした文字をそのまま貼り付けてください');return}loadProg(p)}}
 
+['gesturestart','gesturechange','gestureend'].forEach(t=>document.addEventListener(t,e=>e.preventDefault(),{passive:false}));
+document.addEventListener('contextmenu',e=>{if(!e.target.closest('input,textarea'))e.preventDefault()});
+document.addEventListener('dblclick',e=>e.preventDefault());
 refresh();setMode('edit');
 }
 </script>
