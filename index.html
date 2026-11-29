@@ -1,0 +1,760 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="ラダー">
+<meta name="theme-color" content="#14171c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<title>ラダーシミュレータ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 実務の道具。GX Works のモニタ画面のように静かで正確に
+   IDEA: 白い回路シートに通電箇所だけ青く光るラダーモニタ
+   PICTURE: ラダー図そのもの。下に押ボタンと表示灯の操作盤
+   COLOUR and TYPE: 白地+墨、通電は青 #1f6fff、表示灯は実物色。BIZ UDPゴシック
+   LAYOUT: 上にモード切替、中央にラダー、実行時は操作盤を下に固定 */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1217);--ink:light-dark(#14171c,#e6e9ee);--mut:light-dark(#69717d,#8e97a4);--line:light-dark(#e2e5e9,#252c35);--wire:light-dark(#2a2f37,#b9c2cd);--on:#1f6fff;--card:light-dark(#f4f5f7,#171c23);--amb:#ffb400;--red:#e5322d;--grn:#12b76a;--top:#14171c}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 'BIZ UDPGothic',system-ui,sans-serif;overflow-x:clip}
+button,select,input,textarea{font:inherit;color:inherit}
+.top{padding-top:calc(10px + env(safe-area-inset-top))!important;padding-left:max(14px,env(safe-area-inset-left))!important;padding-right:max(14px,env(safe-area-inset-right))!important}
+.top{position:sticky;top:0;z-index:6;background:var(--top);color:#fff;display:flex;align-items:center;gap:10px;padding:10px 14px;flex-wrap:wrap}
+.top h1{flex:1;margin:0;font-size:18px;line-height:1.2}
+.top h1 small{display:block;font-size:12px;color:#9aa3ae;font-weight:400}
+.seg{display:flex;background:#2b313a;border-radius:11px;padding:3px}
+.seg button{border:0;background:none;color:#cfd5dd;font-weight:700;height:40px;padding:0 16px;border-radius:9px}
+.seg button.on{background:#fff;color:#14171c}
+.bar{display:flex;gap:8px;overflow-x:auto;padding:10px 12px;border-bottom:1px solid var(--line);scrollbar-width:none}
+.btn{flex:none;height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-size:14px;font-weight:700;cursor:pointer}
+select.btn{max-width:210px}
+.btn.pri{background:var(--on);border-color:var(--on);color:#fff}
+.btn.stop{background:var(--red);border-color:var(--red);color:#fff}
+.btn:focus-visible,.pal button:focus-visible,.in:focus-visible{outline:3px solid var(--on);outline-offset:2px}
+.sheet{overflow-x:auto;padding:10px 6px 6px}
+#lad{display:block;margin:0 auto;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.hint{margin:0 14px 6px;font-size:13px;color:var(--mut)}
+details.note{margin:4px 12px 14px;border:1px solid var(--line);border-radius:12px;padding:10px 14px;background:var(--card)}
+details.note summary{font-weight:700;cursor:pointer}
+details.note p{margin:8px 0 2px;font-size:15px;white-space:pre-line}
+.io{position:sticky;bottom:0;z-index:5;background:var(--bg);border-top:1px solid var(--line);box-shadow:0 -8px 24px rgb(0 0 0/.08);padding:8px 12px calc(12px + env(safe-area-inset-bottom));max-height:48vh;overflow:auto}
+.io h2{font-size:13px;color:var(--mut);margin:6px 0;font-weight:700}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(80px,1fr));gap:8px}
+.in{display:flex;flex-direction:column;align-items:center;gap:3px;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:8px 4px;touch-action:none;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none;cursor:pointer}
+.in i{width:42px;height:42px;border-radius:50%;background:#2c7a4b;box-shadow:inset 0 -5px 0 rgb(0 0 0/.25),0 2px 0 rgb(0 0 0/.2);transition:transform .05s}
+.in.es i{background:radial-gradient(circle at 40% 35%,#ff6b62,#c1121f 70%);width:46px;height:46px;border:4px solid #ffd400}
+.in.es.on i{transform:scale(.88);filter:brightness(.8)}
+.cvw{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:6px;touch-action:none}
+.cvw svg{display:block;width:100%;height:auto}
+.in.sw i{border-radius:21px;width:52px;height:28px;background:#9aa3ae;position:relative;box-shadow:none}
+.in.sw i::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:left .12s}
+.in.sw.on i{background:var(--on)}.in.sw.on i::after{left:27px}
+.in.pb.on i{transform:translateY(2px);box-shadow:inset 0 -2px 0 rgb(0 0 0/.25);filter:brightness(1.25)}
+.in.on{border-color:var(--on)}
+.in b,.lamp b{font-size:14px}.in span,.lamp span{font-size:12px;color:var(--mut);text-align:center;line-height:1.25}
+.lamp{display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 2px}
+.lamp i{width:30px;height:30px;border-radius:50%;background:light-dark(#d9dce1,#2a3038);border:2px solid light-dark(#c3c8cf,#39414b)}
+.lamp.on i{background:var(--lc);border-color:var(--lc);box-shadow:0 0 14px 3px var(--lc)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-size:13px;border:1px solid var(--line);border-radius:8px;padding:4px 8px;background:var(--card);white-space:nowrap}
+.chip.on{background:var(--on);border-color:var(--on);color:#fff}
+.chip small{opacity:.75}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.panel{border:1px solid var(--line);border-radius:12px;background:var(--card);padding:8px 10px}
+.pl{font-size:13px}.pl small{display:block;color:var(--mut);font-size:12px}
+.dgs{display:flex;gap:6px;margin-top:6px}
+.dd{display:flex;flex-direction:column;align-items:center;background:#1b1f26;border-radius:8px;padding:2px}
+.dd button{border:0;background:none;color:#cfd5dd;width:40px;height:34px;font-size:14px;cursor:pointer}
+.dd output{color:#fff;font:700 24px/1.1 ui-monospace,monospace}
+.s7{display:flex;gap:4px;margin-top:6px;background:#140b0b;border-radius:8px;padding:6px 10px;width:max-content}
+.s7 span{color:#ff3b30;font:700 30px/1 ui-monospace,monospace;text-shadow:0 0 8px rgb(255 59 48/.6);min-width:.65em;text-align:center}
+.pal.c4{grid-template-columns:repeat(4,minmax(0,1fr))}.pal.c4 button{height:46px;font-weight:700;font-size:14px}
+.pnl{padding:10px 10px 4px}
+.board{background:linear-gradient(#ece7db,#e2dccd);border:1px solid #c9c1ae;border-radius:14px;padding:12px 10px;color:#2b2a26;box-shadow:inset 0 1px 0 #fff8,0 6px 18px rgb(0 0 0/.12);max-width:560px;margin:0 auto}
+.brow{display:flex;justify-content:space-around;align-items:flex-start;gap:6px;margin:10px 0;flex-wrap:wrap}
+.bl{font-size:11px;font-weight:700;text-align:center;line-height:1.25;color:#3d3b35}
+.bl small{font-weight:400;color:#6b665b}
+.relay{width:52px;height:46px;border-radius:6px;background:linear-gradient(#f4f7fa,#c9d2dc);border:1px solid #9aa6b2;position:relative;margin:0 auto 3px}
+.relay::after{content:"";position:absolute;right:6px;top:6px;width:9px;height:9px;border-radius:50%;background:#7a1f1f}
+.relay.on::after{background:#ff3b30;box-shadow:0 0 8px #ff3b30}
+.lp{width:28px;height:28px;border-radius:50%;margin:0 auto 3px;background:#33503d;border:3px solid #b9b3a3}
+.lp.on{background:#3dff7a;box-shadow:0 0 14px 3px #3dff7a}
+.lp.pw{background:#ff5a4f;box-shadow:0 0 10px #ff5a4f}
+.ssw{width:46px;height:46px;border-radius:50%;background:#1d1d1f;margin:0 auto 3px;position:relative;border:3px solid #9b9586;cursor:pointer;touch-action:none}
+.ssw::after{content:"";position:absolute;left:50%;top:50%;width:8px;height:30px;margin:-15px 0 0 -4px;background:#e9e9e9;border-radius:4px;transform:rotate(-40deg);transition:transform .12s}
+.ssw.on::after{transform:rotate(40deg)}
+.ssl{display:flex;justify-content:space-between;font-size:9.5px;width:62px;margin:0 auto}
+.pbw{width:44px;height:44px;background:linear-gradient(#ffffff,#dcdcdc);border:2px solid #9b9586;border-radius:6px;margin:0 auto 3px;cursor:pointer;touch-action:none;box-shadow:0 3px 0 #8d877a;-webkit-touch-callout:none;user-select:none}
+.pbw.on{transform:translateY(3px);box-shadow:0 0 0 #8d877a;background:#cfcfcf}
+.pbr{width:50px;height:50px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#ff6b62,#c1121f 70%);border:3px solid #7a0f0f;margin:0 auto 3px;cursor:pointer;touch-action:none;box-shadow:0 3px 0 #5c0b0b;-webkit-touch-callout:none;user-select:none}
+.pbr.on{transform:translateY(3px) scale(.95);box-shadow:none}
+.thumb{display:flex;flex-direction:column;align-items:center;background:#1b1f26;border-radius:6px;padding:2px 4px;margin:0 auto 3px;width:max-content}
+.thumb button{border:0;background:none;color:#cfd5dd;width:40px;height:30px;font-size:13px;cursor:pointer}
+.thumb output{color:#fff;font:700 24px/1 ui-monospace,monospace;background:#000;padding:2px 8px;border-radius:3px}
+.dpl{display:flex;gap:4px;background:#140b0b;border-radius:6px;padding:8px 12px;margin:0 auto 3px;width:max-content}
+.dpl span{color:#ff3b30;font:700 38px/1 ui-monospace,monospace;text-shadow:0 0 8px rgb(255 59 48/.6);min-width:.65em;text-align:center}
+.cvw2{background:#d8d1c0;border-radius:10px;padding:4px;touch-action:none}
+.cvw2 svg{display:block;width:100%;height:auto}
+.scr{display:flex;align-items:center;justify-content:center;gap:6px;font-size:12px;flex-wrap:wrap;margin-top:6px}
+.scr button{height:36px;min-width:48px;border-radius:8px;border:1px solid #9b9586;background:#f5f2ea;color:#2b2a26;font-weight:700;cursor:pointer}
+.scr button.on{background:#444;color:#fff}
+.kb{background:#dedbd0;border:2px solid #bcb8ab;padding:10px 10px 12px;max-width:620px;margin:0 auto;color:#222;font-family:system-ui,sans-serif}
+.krl{display:flex;justify-content:flex-end;align-items:flex-end;gap:10px;flex-wrap:wrap;margin:0 6px 6px}
+.krl small{width:100%;text-align:right;font-size:12px}
+.kry{display:flex;flex-direction:column;align-items:center;font-size:12px}
+.kry i{display:block;width:40px;height:50px;background:#bdbbb3;border:1px solid #8f8d86;position:relative}
+.kry i::after{content:"";position:absolute;left:12px;bottom:4px;width:16px;height:12px;background:#174d2e;border:1px solid #0b2a17}
+.kry i.on::after{background:#3dff7a;box-shadow:0 0 8px #3dff7a}
+.kcv{touch-action:none}.kcv svg{display:block;width:100%;height:auto}
+.klr{display:flex;align-items:flex-end;gap:4px;margin:10px 4px 6px}
+.kgap{flex:1}
+.kl{display:flex;flex-direction:column;align-items:center;font-size:12px;width:44px}
+.kl i{display:block;width:20px;height:20px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#556,#111 70%);border:2px solid #888;margin-top:3px}
+.kl i.on{background:radial-gradient(circle at 40% 35%,#d6ffd9,#2bdc58 60%);box-shadow:0 0 12px 3px #3dff7a}
+.kl i.pw{background:radial-gradient(circle at 40% 35%,#e6ffe8,#3be86a 60%);box-shadow:0 0 8px #3dff7a}
+.kct{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap}.kg{display:flex;align-items:flex-end;gap:4px}.kg2{margin-left:auto;gap:8px}
+.kc{display:flex;flex-direction:column;align-items:center;font-size:11px;min-width:0}
+.kt{font-size:11px;text-align:center;line-height:1.15;margin-bottom:3px}
+.kss{width:42px;height:40px;background:#333;border:2px solid #555;display:flex;align-items:center;justify-content:center;cursor:pointer;touch-action:none}
+.kss i{display:block;width:30px;height:30px;border-radius:50%;background:radial-gradient(circle,#aaa,#666);position:relative}
+.kss i::after{content:"";position:absolute;left:12px;top:2px;width:6px;height:26px;background:#222;border-radius:3px;transform:rotate(-45deg);transition:transform .12s}
+.kss.on i::after{transform:rotate(45deg)}
+.kpb{width:40px;height:40px;background:#c9c9c9;border:3px solid #9a9a9a;box-shadow:inset 0 0 0 3px #e9e9e9;cursor:pointer;touch-action:none;-webkit-touch-callout:none;user-select:none}
+.kpb.on{background:#a9a9a9;box-shadow:inset 0 3px 6px rgb(0 0 0/.4)}
+.kpr{width:44px;height:44px;border-radius:50%;background:radial-gradient(circle at 40% 30%,#ff7a70,#d5161a 60%,#8f0c0e);box-shadow:0 2px 3px rgb(0 0 0/.4);cursor:pointer;touch-action:none;-webkit-touch-callout:none;user-select:none}
+.kpr.on{transform:scale(.92);filter:brightness(.85)}
+.kdsw{display:flex;flex-direction:column;align-items:center;background:#1b1b1b;border:2px solid #555;padding:2px;width:30px}
+.kdsw button{width:22px;height:16px;background:#555;border:1px solid #888;padding:0;cursor:pointer}
+.kdsw output{color:#fff;font:700 15px/1.3 ui-monospace,monospace}
+.kdpl{display:flex;gap:3px;background:#111;border:3px solid #333;padding:4px}
+.kdpl b{display:block;width:30px;background:#0a0a0a;padding:2px}.kdpl svg{display:block;width:100%}
+.kbar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;background:#3a3631;color:#fff;padding:6px 8px;max-width:620px;margin:0 auto;font-weight:700;font-size:13px}
+.kbar button{height:40px;min-width:54px;border:0;border-radius:3px;background:#9a9a9a;color:#fff;font-weight:700;font-size:14px;cursor:pointer}
+.kbar button.on{background:#ffd21f;color:#222}.kbar .kout{background:#d63a3a}.kbar .kio{background:#2b5fd9;margin-left:auto}
+.kbar em{font-style:normal;font-size:12px;opacity:.85}
+.ov{position:fixed;inset:0;z-index:20;background:rgb(0 0 0/.4);display:none;align-items:flex-end;justify-content:center}
+.ov.show{display:flex}
+.sh{background:var(--bg);width:100%;max-width:560px;border-radius:18px 18px 0 0;padding:14px 16px calc(18px + env(safe-area-inset-bottom));max-height:90vh;overflow:auto}
+.shh{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;font-size:17px}
+.pal{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.pal button{height:62px;border:1px solid var(--line);background:var(--card);border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:13px;cursor:pointer}
+.pal button.on{border:2px solid var(--on);background:light-dark(#e8f0ff,#16233d)}
+.f{margin-top:12px}.f label{display:block;font-size:13px;color:var(--mut);margin-bottom:4px}
+.f input,.f textarea{width:100%;height:46px;border:1px solid var(--line);border-radius:10px;padding:0 12px;font-size:16px;background:var(--bg)}
+.f textarea{height:160px;padding:10px;font-size:13px;font-family:ui-monospace,monospace}
+.row{display:flex;gap:6px;flex-wrap:wrap}
+.lt{width:46px;padding:0}
+.chk{display:flex;align-items:center;gap:10px;margin-top:14px;font-size:15px;min-height:44px}
+.chk input{width:22px;height:22px}
+.err{color:var(--red);font-size:13px;margin:6px 0 0;min-height:1em}
+.ops{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.hide{display:none!important}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<header class="top">
+  <h1>ラダーシミュレータ<small id="pname"></small></h1>
+  <div class="seg" role="tablist"><button id="mE" class="on">編集</button><button id="mR">実行</button><button id="mP">試験盤</button></div>
+</header>
+<div class="bar" id="barE">
+  <select class="btn" id="preset" aria-label="サンプル回路"></select>
+  <button class="btn" id="bUndo">元に戻す</button>
+  <button class="btn" id="bAdd">行を追加</button>
+  <button class="btn" id="bZoomE">拡大表示</button>
+  <button class="btn" id="bPanel">試験盤の割付</button>
+  <button class="btn" id="bIO">保存・読込</button>
+  <button class="btn" id="bClr">新規(全消去)</button>
+</div>
+<div class="bar hide" id="barR">
+  <button class="btn stop" id="bRun">■ 停止</button>
+  <select class="btn" id="spd" aria-label="速度"><option value="1">速度 ×1</option><option value="2">×2</option><option value="5">×5</option><option value="10">×10</option></select>
+  <button class="btn" id="bRst">デバイスリセット</button>
+  <button class="btn" id="bZoomR">拡大表示</button>
+</div>
+<p class="err" id="opErr" style="margin:0 14px"></p><p class="hint" id="hint">マスをタップして接点・コイルを置きます。縦線はマスを開いて「縦線」を押すと、そのマスの右端から上の行へ引けます。</p>
+<section class="pnl hide" id="pnl">
+ <div class="kb">
+  <div class="krl"><div class="kry"><span>RY1</span><i data-o="RY1"></i></div><div class="kry"><span>RY2</span><i data-o="RY2"></i></div><small>コンベア駆動用リレー</small></div>
+  <div class="kcv" id="cvw2"><svg id="cv2" viewBox="0 0 1000 290"></svg></div>
+  <div class="klr"><div class="kl"><span>電源</span><i class="pw"></i></div><div class="kgap"></div>
+   <div class="kl"><span>PL1</span><i data-o="PL1"></i></div><div class="kl"><span>PL2</span><i data-o="PL2"></i></div><div class="kl"><span>PL3</span><i data-o="PL3"></i></div><div class="kl"><span>PL4</span><i data-o="PL4"></i></div></div>
+  <div class="kct">
+   <div class="kg">
+   <div class="kc"><span class="kt">手動・自動</span><div class="kss" data-ss="SS0"><i></i></div><span>SS0</span></div>
+   <div class="kc"><span class="kt">連続運転<br>切・入</span><div class="kss" data-ss="SS1"><i></i></div><span>SS1</span></div>
+   <div class="kc"><span class="kt">PB1</span><div class="kpb" data-pb="PB1"></div></div>
+   <div class="kc"><span class="kt">PB2</span><div class="kpb" data-pb="PB2"></div></div>
+   <div class="kc"><span class="kt">PB3</span><div class="kpb" data-pb="PB3"></div></div>
+   <div class="kc"><span class="kt">PB4</span><div class="kpb" data-pb="PB4"></div></div>
+   <div class="kc"><span class="kt">PB5</span><div class="kpr" data-pb="PB5"></div></div>
+   </div><div class="kg kg2">
+   <div class="kc kds"><span class="kt">DSW</span><div class="kdsw"><button data-dsw="1" aria-label="上げる"></button><output id="dswv">0</output><button data-dsw="-1" aria-label="下げる"></button></div></div>
+   <div class="kc"><span class="kt">DPL2 DPL1</span><div class="kdpl"><b id="dpl2"></b><b id="dpl1"></b></div></div>
+  </div></div>
+ </div>
+ <div class="kbar"><span>パレット:</span><button data-pk="set" id="kSet">設 定</button><button data-pk="in">投 入</button><button data-pk="out" class="kout">取 出</button><em id="kpal"></em><button id="bPn" class="kio">I/O割付</button></div>
+ <p class="hint" style="margin:6px 4px 0">「設定」を押してからパレットのねじ穴をタップすると、ねじを付け外しできます。ねじがLSに当たるとONになります(一番下のねじがLS2・LS1)。設定中でないときは、パレットを指でドラッグして動かせます。</p>
+</section>
+<div class="sheet"><svg id="lad" xmlns="http://www.w3.org/2000/svg"></svg></div>
+<details class="note" id="note" open><summary>この回路の動かし方</summary><p id="noteT"></p></details>
+<section class="io hide" id="io">
+  <h2>入力(X)— 押ボタンは押している間ON、切換・非常停止はタップでON/OFF</h2><div class="grid" id="ins"></div>
+  <h2 id="cvH">コンベア(ワークは指でドラッグして動かせます)</h2><div class="cvw" id="cvw"><svg id="cv" viewBox="0 0 340 120"></svg></div>
+  <h2 id="dswH">デジタルスイッチ(DSW)</h2><div class="pgrid" id="dsw"></div>
+  <h2>出力(Y)</h2><div class="grid" id="outs"></div>
+  <h2 id="segH">デジタル表示器(DPL・7セグ)</h2><div class="pgrid" id="seg"></div>
+  <h2 id="monH">内部リレー・タイマー・カウンタ・データレジスタ</h2><div class="chips" id="mon"></div>
+</section>
+<div class="ov" id="ov"><div class="sh" id="sh"></div></div>
+<script>
+{
+const NC=6,CW=54,OW=100,CH=58,X0=8,W=X0*2+NC*CW+OW,KEY='ladder-sim-v1';
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+const blank=()=>({k:'',d:'',n:0,v:false,op:'',args:[],p:false});
+const emptyRow=()=>Array.from({length:7},blank);
+const isOutK=k=>k==='o'||k==='s'||k==='r'||k==='i';
+const BITK='abpfosr';
+const SM_C={SM400:'常時ON',SM401:'常時OFF',SM410:'0.1秒クロック',SM411:'0.2秒クロック',SM412:'1秒クロック',SM413:'2秒クロック'};
+const isSM=d=>Object.prototype.hasOwnProperty.call(SM_C,d);
+const canon=d=>{const m=/^([XY])0*([0-9A-F]+)$/.exec(d||'');if(!m)return d;const h=m[2]||'0';return m[1]+(/^[A-F]/.test(h)?'0'+h:h)};
+const valid=d=>/^[XY][0-9A-F]{1,3}$/.test(d)||/^[MTC]\d{1,4}$/.test(d)||isSM(d);
+const colX=c=>X0+(c<NC?c*CW:NC*CW),colW=c=>c<NC?CW:OW;
+const KC=[['','空'],['h','横線'],['a','a接点'],['b','b接点'],['p','立上り'],['f','立下り'],['q','比較']];
+const KO=[['','空'],['o','OUT'],['s','SET'],['r','RST'],['i','応用命令']];
+const CMPS=['=','<>','>','<','>=','<='];
+const SPEC={MOV:['s','d'],BIN:['s','d'],BCD:['s','d'],'+':['s','s','d'],'-':['s','s','d'],'*':['s','s','d'],'/':['s','s','d'],INC:['d'],DEC:['d'],ROR:['d','n'],ROL:['d','n'],SFL:['d','n'],SFR:['d','n']};
+const IHELP={MOV:'S の値を D へ転送',BIN:'BCD(デジスイッチ等)を BIN に変換して D へ',BCD:'BIN を BCD に変換して D へ(7セグ表示等)。0〜9999',
+ '+':'D = S1 + S2','-':'D = S1 − S2','*':'D(下位)・D+1(上位) = S1 × S2(32ビット)','/':'D = S1 ÷ S2 の商、D+1 = 余り',
+ INC:'D を +1','DEC':'D を −1',ROR:'D(16ビット)を右へ n ビット回転',ROL:'D(16ビット)を左へ n ビット回転',SFL:'D(16ビット)を左へ n ビットシフト(空いたビットは0)',SFR:'D(16ビット)を右へ n ビットシフト(空いたビットは0)'};
+const RE_K=/^K-?\d{1,6}$/,RE_H=/^H[0-9A-F]{1,4}$/,RE_D=/^D\d{1,4}$/,RE_TC=/^[TC]\d{1,4}$/,RE_KN=/^K([1-4])([XYM])([0-9A-F]{1,4})$/;
+function knBits(s){const m=RE_KN.exec(s||'');if(!m)return null;const n=+m[1],t=m[2],hex=t!=='M';if(!hex&&!/^\d+$/.test(m[3]))return null;
+  const b=parseInt(m[3],hex?16:10);return Array.from({length:n*4},(_,i)=>hex?canon(t+(b+i).toString(16).toUpperCase()):t+String(b+i))}
+const isRd=s=>RE_K.test(s)||RE_H.test(s)||RE_D.test(s)||RE_TC.test(s)||!!knBits(s);
+const isWr=s=>RE_D.test(s)||(!!knBits(s)&&!/^K\dX/.test(s));
+const s16=v=>((v&0xFFFF)^0x8000)-0x8000;
+const nextD=s=>'D'+(+s.slice(1)+1);
+function cellOk(c){const a=c.args||[];
+  if(c.k==='q')return CMPS.includes(c.op)&&a.length===2&&a.every(isRd);
+  if(c.k==='i'){const sp=SPEC[c.op];return!!sp&&a.length===sp.length&&sp.every((t,i)=>t==='s'?isRd(a[i]):t==='d'?isWr(a[i]):/^K([1-9]|1[0-5])$/.test(a[i]))}
+  return true}
+const destOf=c=>{const sp=SPEC[c.op];if(!sp)return'';const i=sp.indexOf('d');return(c.args||[])[i]||''};
+
+const PRESETS=[
+{name:'モーター正逆転(インターロック+切替待ち)',
+ note:'正転PB(X0)で正転、停止PB(X2)で停止。\n逆転に切り替えるには、停止してから2秒待って逆転PB(X1)。待ち時間中と運転中の反対側は入りません(インターロック)。\nサーマル(X3・切替)をONにすると停止し、異常灯(Y3)が点滅します。',
+ cm:{X0:'正転PB',X1:'逆転PB',X2:'停止PB',X3:'サーマル',Y0:'正転MC',Y1:'逆転MC',Y2:'運転表示',Y3:'異常灯',M0:'再起動待',T0:'待ち2秒',T1:'点滅ON',T2:'点滅OFF'},
+ it:{X3:'sw'},
+ rows:['a:X0| b:X2 b:X3 b:Y1 b:M0 o:Y0','a:Y0','a:X1| b:X2 b:X3 b:Y0 b:M0 o:Y1','a:Y1','f:Y0| s:M0','f:Y1','a:M0 o:T0:20','a:T0 r:M0','a:Y0| o:Y2','a:Y1','a:X3 b:T2 o:T1:5','a:T1 o:T2:5','a:X3 b:T1 o:Y3']},
+{name:'コンベア3台 順次始動・逆順停止',
+ note:'起動PB(X0)で コンベア1→(3秒)→2→(3秒)→3 の順に始動。\n停止PB(X1)で 3→(3秒)→2→(3秒)→1 の逆順に停止。\n非常停止(X2・切替)をONにすると全停止し、指令もリセットされます。',
+ cm:{X0:'起動PB',X1:'停止PB',X2:'非常停止',Y0:'コンベア1',Y1:'コンベア2',Y2:'コンベア3',Y3:'運転表示',M0:'起動指令',M1:'停止指令',T0:'2台目起動',T1:'3台目起動',T2:'2台目停止',T3:'1台目停止'},
+ it:{X2:'sw'},
+ rows:['p:X0 b:M1 b:X2 s:M0','p:X1 a:M0 s:M1','a:M0 b:T3 b:X2 o:Y0','a:M0 o:T0:30','a:T0 b:T2 b:X2 o:Y1','a:Y1 o:T1:30','a:T1 b:M1 b:X2 o:Y2','a:M1 o:T2:30','a:T2 o:T3:30','a:T3| -| r:M0','a:X2 . r:M1','a:M0 o:Y3']},
+{name:'押ボタン式信号機',
+ note:'運転SW(X0)をONにすると車道は青。\n押ボタン(X1)を押すと 車 黄3秒→赤 →1秒後に歩行者 青8秒→青点滅4秒→歩行者 赤→1秒後に車 青 に戻ります。',
+ cm:{X0:'運転SW',X1:'押ボタン',Y0:'車 青',Y1:'車 黄',Y2:'車 赤',Y3:'歩行者 青',Y4:'歩行者 赤',M0:'横断要求',T0:'黄3秒',T1:'全赤1秒',T2:'歩行青8秒',T3:'点滅4秒',T4:'全赤1秒',T10:'点滅',T11:'点滅'},
+ it:{X0:'sw'},
+ rows:['a:X0 p:X1 s:M0','a:M0 o:T0:30','a:T0 o:T1:10','a:T1 o:T2:80','a:T2 o:T3:40','a:T3 o:T4:10','a:T4| r:M0','b:X0','a:T2 b:T11 o:T10:5','a:T10 o:T11:5','a:X0 b:M0 o:Y0','a:M0 b:T0 o:Y1','a:T0 o:Y2','a:T1 b:T2 -| o:Y3','a:T2 b:T3 b:T10','a:X0| b:T1| o:Y4','. a:T3']},
+{name:'部品カウント(カウンタ+ブザー)',
+ note:'起動PB(X0)でコンベア運転。部品センサ(X2)を5回押すと満杯でコンベア停止、満杯ランプ点灯、ブザー2秒。\nリセットPB(X3)でカウントをクリアして再起動できます。',
+ cm:{X0:'起動PB',X1:'停止PB',X2:'部品センサ',X3:'リセットPB',Y0:'コンベア',Y1:'満杯ランプ',Y2:'ブザー',C0:'5個',T0:'ブザー2秒'},
+ it:{},
+ rows:['a:X0| b:X1 b:C0 o:Y0','a:Y0','a:Y0 a:X2 o:C0:5','a:C0 o:Y1','a:C0 o:T0:20','a:C0 b:T0 o:Y2','a:X3 r:C0']},
+{name:'生産カウンタ(BIN・BCD・比較・演算)',
+ note:'デジタルスイッチ K4X10 で目標数を設定(BIN命令で D0 へ)。\n運転PB(X0)でコンベア運転。部品センサ(X2)を押すたびに INCP で生産数 D1 を+1。\n生産数は BCD命令で7セグ(K4Y20)に表示。残り数 D2 = D0 − D1 が2以下で黄ランプ。[>= D1 D0] で完了 → コンベア停止・完了ランプ。\nリセットPB(X3)で MOVP K0 D1。',
+ cm:{X0:'運転PB',X1:'停止PB',X2:'部品センサ',X3:'リセットPB',Y0:'コンベア',Y1:'完了ランプ',Y2:'残りわずか',M0:'完了',D0:'目標数',D1:'生産数',D2:'残り数',K4X10:'目標数',K4Y20:'生産数'},
+ it:{},
+ rows:['a:SM400 i:BIN:K4X10:D0','a:X0| b:X1 b:M0 o:Y0','a:Y0','a:Y0 a:X2 i:INCP:D1','q:>=:D1:D0 q:>:D0:K0 o:M0','a:M0 o:Y1','a:SM400 i:-:D0:D1:D2','a:Y0 b:M0 q:<=:D2:K2 o:Y2','a:SM400 i:BCD:D1:K4Y20','a:X3 i:MOVP:K0:D1']},
+{name:'流れるランプ(ROL・ROR・比較)',
+ note:'運転SW(X0)をONにすると、Y0〜Y7 のランプが0.3秒ごとに1つずつ流れます(ROL命令で D0 を1ビット回転 → MOV で K2Y0 へ)。\n方向SW(X1)をONにすると逆向き(ROR命令)。端まで来たら比較命令で検出して反対の端へ戻します。',
+ cm:{X0:'運転SW',X1:'方向SW',T0:'0.3秒パルス',D0:'点灯位置'},
+ it:{X0:'sw',X1:'sw'},
+ rows:['p:X0 i:MOV:K1:D0','a:X0 b:T0 o:T0:3','a:T0 b:X1 i:ROL:D0:K1','a:T0 a:X1 i:ROR:D0:K1','q:=:D0:K256 i:MOV:K1:D0','q:=:D0:K-32768 i:MOV:K128:D0','a:X0 i:MOV:D0:K2Y0','b:X0 i:MOV:K0:K2Y0']}
+,
+{name:'コンベア往復(LS・DSW・DPL・非常停止)',
+ note:'切換SS1(X2)をON=自動にして、ワークを左端(LS1)に置いた状態で起動PB1(X0)。\nコンベアが右行 → 中央(LS2)で2秒停止 → 右端(LS3)で左行 → 左端に戻ると往復回数+1。DSW(K1X10)で設定した回数だけ往復すると完了ランプ。往復回数はDPL(K2Y10)に表示。\n手動(SS1 OFF)では PB3(X3)右行・PB4(X4)左行の寸動。停止PB2(X1)・非常停止(X5)で停止し、非常停止中は表示灯が点滅。',
+ cm:{X0:'PB1 起動',X1:'PB2 停止',X2:'SS1 自動',X3:'PB3 右行',X4:'PB4 左行',X5:'非常停止',X6:'LS1 左端',X7:'LS2 中央',X8:'LS3 右端',Y0:'MC1 右行',Y1:'MC2 左行',Y2:'PL1 運転',Y3:'PL2 完了',Y4:'PL3 非常停止',M0:'自動運転',M1:'右行指令',M2:'完了',M3:'左行指令',M4:'中央停止',T0:'停止2秒',D0:'設定回数',D1:'往復回数',K1X10:'往復回数',K2Y10:'往復回数'},
+ it:{X2:'sw',X5:'es'},
+ cv:{r:'Y0',l:'Y1',t:5,ls:[['X6',0],['X7',50],['X8',100]]},
+ rows:['a:SM400 i:BIN:K1X10:D0','p:X0 a:X2 a:X6 b:X5 i:MOV:K0:D1','p:X0 r:M2','p:X0 a:X2 a:X6 b:X5 s:M0','p:M0 s:M1',
+  'a:M0 p:X8 s:M3','a:M0 p:X8 r:M1','a:M1 p:X7 s:M4','a:M4 o:T0:20','a:T0 r:M4',
+  'a:M3 p:X6 i:INC:D1','a:M3 p:X6 q:<:D1:D0 s:M1','a:M3 p:X6 q:>=:D1:D0 s:M2','a:M3 p:X6 r:M3',
+  'a:M2| -| r:M0','a:X1| .| r:M1','a:X5| .| r:M3','b:X2 . r:M4',
+  'a:M0 a:M1| b:X8 b:X5 b:Y1 b:M4 o:Y0','b:X2 a:X3','a:M0 a:M3| b:X6 b:X5 b:Y0 o:Y1','b:X2 a:X4',
+  'a:M0 o:Y2','a:M2 o:Y3','a:X5 a:SM412 o:Y4','a:SM400 i:BCD:D1:K2Y10']},
+{name:'2級 練習問題Ⅰ(試験盤モード用)',
+ note:'「試験盤」モードで動かしてください。\n【手動】SS0=Manual。PB1を押すたびに左行/右行モードが切り替わります(PL1点灯=左行)。PB2を押している間だけコンベアが動き、LS2(左端)・LS1(右端)で止まります。動いている間はPL2が点灯します。\n【自動】SS0=Auto。ワークがLS1(右端)にある状態でPB2を押すと、左行 → LS2で停止して2秒間パレット番号(LS3〜5のねじ)をDPLに表示 → 右行(LS2を離れた瞬間に表示を4ビットシフト) → LS1で終了。サイクル中はPL2が点灯します。\n【異常】PB5を押す、サイクル中に手動へ切り替える、パレット番号が7、のどれかで異常停止(PL4点滅)。PB4で解除します。',
+ cm:{X0:'LS1右端',X1:'LS2左端',X2:'LS3',X3:'LS4',X4:'LS5',X5:'PB1',X6:'PB2',X8:'PB4',X9:'PB5',X0B:'SS0',Y20:'RY1左行',Y21:'RY2右行',Y22:'PL1',Y23:'PL2',Y25:'PL4',
+  M0:'消灯時PB1',M1:'点灯時PB1',M3:'点灯して',M4:'PL1点灯左',M5:'PL1消灯右',M10:'手動モード',M20:'自動モード',M30:'異常発生',M31:'異常解除',M32:'異常PL4点',
+  M101:'手動左行',M102:'手動右行',M103:'手動PL2',M200:'サイクル開始',M201:'自動左行',M202:'停止2S',M203:'自動右行',M204:'サイクル終了',
+  M240:'番号1桁',M241:'番号2桁',M242:'番号3桁',M250:'サイクル動作',T0:'手動LS2',T1:'手動LS1',T2:'自動LS2',T3:'自動LS1',T22:'2S停止',T30:'PL4点滅',T31:'PL4点滅',
+  D20:'工程番号',D21:'パレット番号',D22:'番号読取値',K2Y26:'DPL'},
+ it:{X0B:'sw'},
+ rows:['a:X0B o:M20','b:X0B o:M10',
+  'b:X9 - -| o:M30','a:M250 f:X0B -| r:M250','a:M30 b:M31 -| i:MOVP:K0:D20','q:>=:D22:K7 - -| i:MOV:K0:K2Y26','. . .| i:MOVP:K0:D21','. . . i:MOVP:K0:D22',
+  'a:M30 p:X8 o:M31','a:M30 a:T30 o:M32','a:M30 a:T30 o:T31:5','a:M30 b:T31 o:T30:5','a:M32 o:Y25',
+  'b:M250 b:X6 b:M3 p:X5 o:M0','b:M250 b:X6 a:M3 p:X5 o:M1','a:M0| b:M1 o:M3','a:M3','a:M3 o:M4','b:M3 o:M5','a:M4 o:Y22',
+  'a:X1 o:T0:1','b:M30 a:M10 a:M4 a:X6 b:T0 o:M101','a:X0 o:T1:1','b:M30 a:M10 a:M5 a:X6 b:T1 o:M102','a:M101| o:M103','a:M102',
+  'a:X2 o:M240','a:X3 o:M241','a:X4 o:M242',
+  'b:M30 a:M20 q:=:D20:K0| o:M200','. . .| a:X0 p:X6| s:M250','. . . . . i:MOVP:K1:D20',
+  'b:M30 a:M20 q:=:D20:K1| o:M201','. . .| a:X1 o:T2:1','. . . a:T2 i:MOVP:K2:D20',
+  'b:M30 a:M20 q:=:D20:K2| o:M202','. . .| i:MOV:K1M240:D22','. . .| q:<=:D22:K6 -| i:MOV:D22:D21','. . .| . . i:BCD:D21:K2Y26','. . .| o:T22:20','. . . a:T22 i:MOVP:K3:D20',
+  'b:M30 a:M20 q:=:D20:K3| o:M203','. . .| f:X1| i:SFLP:D21:K4','. . .| . i:BCDP:D21:K2Y26','. . .| a:X0 o:T3:1','. . . a:T3 i:MOVP:K4:D20',
+  'b:M30 a:M20 q:=:D20:K4| o:M204','. . .| i:MOVP:K0:D20','. . .| r:M250','. . .| i:MOV:K0:D21','. . . i:MOV:K0:K2Y26',
+  'a:M103| o:Y23','a:M250','a:M201| o:Y20','a:M101','a:M203| o:Y21','a:M102']}
+];
+function parseTok(t){let v=false;if(t.endsWith('|')){v=true;t=t.slice(0,-1)}
+  if(t==='.')return{...blank(),v};if(t==='-')return{...blank(),k:'h',v};
+  const ps=t.split(':'),k=ps[0],U=s=>String(s||'').toUpperCase();
+  if(k==='q')return{...blank(),k,v,op:ps[1],args:[U(ps[2]),U(ps[3])]};
+  if(k==='i'){let op=U(ps[1]),p=false;if(op.length>1&&op.endsWith('P')&&SPEC[op.slice(0,-1)]){op=op.slice(0,-1);p=true}return{...blank(),k,v,op,p,args:ps.slice(2).map(U)}}
+  return{...blank(),k,d:canon(U(ps[1])),n:+ps[2]||0,v}}
+function buildRows(lines){return lines.map(l=>{const t=l.trim().split(/\s+/).map(parseTok),row=emptyRow(),last=t[t.length-1];
+  if(last&&isOutK(last.k)){const lead=t.slice(0,-1);lead.forEach((c,i)=>row[i]=c);for(let i=lead.length;i<NC;i++)row[i]={...blank(),k:'h'};row[NC]=last}
+  else t.forEach((c,i)=>{if(i<NC)row[i]=c});return row})}
+const fromPreset=i=>{const p=PRESETS[i];return norm({rows:buildRows(p.rows),cm:{...p.cm},it:{...p.it},note:p.note,name:p.name,cv:p.cv})};
+function normCv(c){c=c&&typeof c==='object'?c:{};const U=x=>canon(String(x||'').toUpperCase().trim());
+  return{r:U(c.r),l:U(c.l),t:Math.min(60,Math.max(1,+c.t||5)),ls:(Array.isArray(c.ls)?c.ls:[]).slice(0,4).map(e=>[U(e?.[0]),Math.min(100,Math.max(0,+e?.[1]||0))])}}
+function norm(p){if(!p||!Array.isArray(p.rows)||!p.rows.length||!p.rows.every(r=>Array.isArray(r)&&r.length===7))return null;
+  const ks=['','h','a','b','p','f','o','s','r','q','i'];
+  return{rows:p.rows.map(r=>r.map(c=>({k:ks.includes(c?.k)?c.k:'',d:canon(String(c?.d||'').toUpperCase()),n:Math.max(0,+c?.n||0),v:!!c?.v,
+    op:String(c?.op||''),args:Array.isArray(c?.args)?c.args.slice(0,3).map(s=>String(s).toUpperCase()):[],p:!!c?.p}))),
+    cm:typeof p.cm==='object'&&p.cm?p.cm:{},it:typeof p.it==='object'&&p.it?p.it:{},note:String(p.note||''),name:String(p.name||''),cv:normCv(p.cv)}}
+
+let prog=null,undo=[],mode='edit',zoom=false,sel=null,snap='';
+let wp=0,belt=0,drag=false,dev={},prev={},inp={},tmr={},cnt={},edge={},dr={},dswV={},opErr='',simT=0,nodes=null,cond=null,speed=1,timer=0,last=0,raf=0,lastSig='';
+try{const s=localStorage.getItem(KEY);if(s)prog=norm(JSON.parse(s))}catch(e){}
+if(!prog)prog=fromPreset(0);
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(prog))}catch(e){}};
+const pushUndo=s=>{undo.push(s);if(undo.length>60)undo.shift()};
+
+/* ---------- シミュレーション ---------- */
+const tm=d=>tmr[d]||(tmr[d]={acc:0,k:0}),ct=d=>cnt[d]||(cnt[d]={cur:0,k:0});
+function rd(x){if(RE_K.test(x))return s16(parseInt(x.slice(1),10));if(RE_H.test(x))return s16(parseInt(x.slice(1),16));
+  if(RE_D.test(x))return dr[x]|0;if(x[0]==='T')return Math.floor((tmr[x]?.acc||0)/100);if(x[0]==='C')return cnt[x]?.cur||0;
+  const b=knBits(x);if(!b)return 0;let v=0;b.forEach((d,i)=>{if(dev[d])v|=1<<i});return b.length===16?s16(v):v}
+function wr(x,v){if(RE_D.test(x)){dr[x]=s16(v);return}const b=knBits(x);if(b)b.forEach((d,i)=>dev[d]=!!((v>>i)&1))}
+const fail=(r,m)=>{opErr=(r+1)+'行目 '+m};
+function execI(c,p,r){const key='i@'+r;let go=p;if(c.p){go=p&&!edge[key];edge[key]=p}if(!go||!cellOk(c))return;const a=c.args;
+  switch(c.op){
+  case'MOV':wr(a[1],rd(a[0]));break;
+  case'BCD':{const v=rd(a[0]);if(v<0||v>9999){fail(r,'BCD:'+v+' は 0〜9999 の範囲外です');break}wr(a[1],parseInt(String(v),16));break}
+  case'BIN':{const h=(rd(a[0])&0xFFFF).toString(16);if(/[a-f]/.test(h)){fail(r,'BIN:BCDではない値(H'+h.toUpperCase()+')です');break}wr(a[1],parseInt(h,10));break}
+  case'+':wr(a[2],rd(a[0])+rd(a[1]));break;
+  case'-':wr(a[2],rd(a[0])-rd(a[1]));break;
+  case'*':{const v=Math.imul(rd(a[0]),rd(a[1]));wr(a[2],v);if(RE_D.test(a[2]))wr(nextD(a[2]),v>>16);break}
+  case'/':{const y=rd(a[1]);if(y===0){fail(r,'/:0で割り算しました');break}const x=rd(a[0]),q=Math.trunc(x/y);wr(a[2],q);if(RE_D.test(a[2]))wr(nextD(a[2]),x-q*y);break}
+  case'INC':wr(a[0],rd(a[0])+1);break;
+  case'DEC':wr(a[0],rd(a[0])-1);break;
+  case'ROL':{const n=+a[1].slice(1)%16,v=rd(a[0])&0xFFFF;wr(a[0],((v<<n)|(v>>>(16-n)))&0xFFFF);break}
+  case'SFL':{const n=+a[1].slice(1),v=rd(a[0])&0xFFFF;wr(a[0],(v<<n)&0xFFFF);break}
+  case'SFR':{const n=+a[1].slice(1),v=rd(a[0])&0xFFFF;wr(a[0],v>>>n);break}
+  case'ROR':{const n=+a[1].slice(1)%16,v=rd(a[0])&0xFFFF;wr(a[0],((v>>>n)|(v<<(16-n)))&0xFFFF);break}}}
+function cmp(c){if(!cellOk(c))return false;const x=rd(c.args[0]),y=rd(c.args[1]);
+  return{'=':x===y,'<>':x!==y,'>':x>y,'<':x<y,'>=':x>=y,'<=':x<=y}[c.op]}
+function setSM(){dev.SM400=true;dev.SM401=false;dev.SM410=simT%200<100;dev.SM411=simT%400<200;dev.SM412=simT%1000<500;dev.SM413=simT%2000<1000}
+function conducts(c){if(c.k==='h')return true;if(c.k==='q')return cmp(c);if(!'abpf'.includes(c.k)||!c.k||!valid(c.d))return false;
+  const v=!!dev[c.d],p=!!prev[c.d];return c.k==='a'?v:c.k==='b'?!v:c.k==='p'?v&&!p:!v&&p}
+function exec(c,p,dt,r){if(c.k==='i'){execI(c,p,r);return}const d=c.d;if(!valid(d)||isSM(d))return;const t=d[0];
+  if(c.k==='o'){
+    if(t==='T'){const o=tm(d);o.k=c.n;if(p){o.acc=Math.min(o.acc+dt,c.n*100);dev[d]=o.acc>=c.n*100}else{o.acc=0;dev[d]=false}}
+    else if(t==='C'){const o=ct(d),key=d+'@'+r;o.k=c.n;if(p&&!edge[key]&&o.cur<c.n)o.cur++;edge[key]=p;dev[d]=o.cur>=c.n}
+    else if(t!=='X')dev[d]=p}
+  else if(c.k==='s'){if(p&&t!=='X')dev[d]=true}
+  else if(c.k==='r'){if(p){dev[d]=false;if(t==='T')tm(d).acc=0;if(t==='C')ct(d).cur=0}}}
+function scan(dt){const rows=prog.rows,R=rows.length;nodes=[];cond=[];
+  for(let r=0;r<R;r++){nodes.push(Array(8).fill(false));cond.push(Array(7).fill(false))}
+  let s=0;
+  while(s<R){let e=s;while(e<R-1&&rows[e].some((c,i)=>i<NC&&c.v))e++;
+    const cur=[];for(let r=s;r<=e;r++)cur[r]=true;
+    for(let b=0;b<=NC;b++){
+      if(b>0){let r=s;while(r<=e){let g=r,on=cur[r];while(g<e&&rows[g][b-1].v){g++;on=on||cur[g]}for(let k=r;k<=g;k++)cur[k]=on;r=g+1}}
+      for(let r=s;r<=e;r++)nodes[r][b]=cur[r];
+      if(b===NC)break;
+      for(let r=s;r<=e;r++){const k=conducts(rows[r][b]);cond[r][b]=k;cur[r]=cur[r]&&k}}
+    for(let r=s;r<=e;r++){const c=rows[r][NC];if(isOutK(c.k))exec(c,nodes[r][NC],dt,r)}
+    s=e+1}
+  prev={...dev}}
+const cvOn=()=>/^Y[0-9A-F]+$/.test(prog.cv.r)||/^Y[0-9A-F]+$/.test(prog.cv.l);
+function conveyor(dt){if(!cvOn())return;const R=!!dev[prog.cv.r],L=!!dev[prog.cv.l];
+  if(R!==L&&!drag){const dp=(R?1:-1)*dt/(prog.cv.t*1000)*100;belt+=dp;wp=Math.min(100,Math.max(0,wp+dp))}
+  lsSet()}
+function lsSet(){for(const [d,pos] of prog.cv.ls)if(/^X[0-9A-F]+$/.test(d))inp[d]=Math.abs(wp-pos)<=4}
+/* ---------- 試験盤 ---------- */
+const PN_DEF={LS1:'X0',LS2:'X1',LS3:'X2',LS4:'X3',LS5:'X4',PB1:'X5',PB2:'X6',PB3:'X7',PB4:'X8',PB5:'X9',SS1:'X0A',SS0:'X0B',DSW:'X0C',
+  RY1:'Y20',RY2:'Y21',PL1:'Y22',PL2:'Y23',PL3:'Y24',PL4:'Y25',DPL1:'Y26',DPL2:'Y2A',PB5NC:true};
+const PN_KEYS=['LS1','LS2','LS3','LS4','LS5','PB1','PB2','PB3','PB4','PB5','SS0','SS1','DSW','RY1','RY2','PL1','PL2','PL3','PL4','DPL1','DPL2'];
+const PN_LAB={LS1:'LS1 右端',LS2:'LS2 左端',LS3:'LS3 ねじ1',LS4:'LS4 ねじ2',LS5:'LS5 ねじ4',PB1:'PB1',PB2:'PB2',PB3:'PB3',PB4:'PB4',PB5:'PB5(赤)',SS0:'SS0 手動/自動',SS1:'SS1 連続',
+  DSW:'DSW(先頭・4点)',RY1:'RY1 左行',RY2:'RY2 右行',PL1:'PL1',PL2:'PL2',PL3:'PL3',PL4:'PL4',DPL1:'DPL1(先頭・4点)',DPL2:'DPL2(先頭・4点)'};
+let pn={...PN_DEF};try{const t=JSON.parse(localStorage.getItem('ladder-panel-v1')||'null');if(t&&typeof t==='object')for(const k of PN_KEYS)if(typeof t[k]==='string')pn[k]=canon(t[k].toUpperCase());if(t&&'PB5NC'in t)pn.PB5NC=!!t.PB5NC}catch(e){}
+const savePn=()=>{try{localStorage.setItem('ladder-panel-v1',JSON.stringify(pn))}catch(e){}};
+const hx=(d,i)=>{const m=/^([XY])([0-9A-F]+)$/.exec(d||'');return m?canon(m[1]+(parseInt(m[2],16)+i).toString(16).toUpperCase()):''};
+let pst={pb:{},ss:{SS0:false,SS1:false},dsw:0,scr:[false,true,true,true],pal:true,set:false};
+const HX0=80,HX1=915,LSX=80,LS1X=915,ROWY=[52,112,172,232];
+const holeX=()=>HX0+wp/100*(HX1-HX0);
+function panelStep(dt){const R=!!dev[pn.RY2],L=!!dev[pn.RY1];
+  if(R!==L&&!drag){const dp=(R?1:-1)*dt/(prog.cv.t*1000)*100;belt+=dp;if(pst.pal)wp=Math.min(100,Math.max(0,wp+dp))}
+  panelIn()}
+function panelIn(){const hx_=holeX(),atL=pst.pal&&Math.abs(hx_-LSX)<=25,atR=pst.pal&&Math.abs(hx_-LS1X)<=25;
+  [['LS5',0],['LS4',1],['LS3',2],['LS2',3]].forEach(([k,i])=>{if(pn[k])inp[pn[k]]=atL&&pst.scr[i]});
+  if(pn.LS1)inp[pn.LS1]=atR&&pst.scr[3];
+  for(let n=1;n<=5;n++){const k='PB'+n,v=!!pst.pb[k];if(pn[k])inp[pn[k]]=k==='PB5'&&pn.PB5NC?!v:v}
+  if(pn.SS0)inp[pn.SS0]=pst.ss.SS0;if(pn.SS1)inp[pn.SS1]=pst.ss.SS1;
+  for(let j=0;j<4;j++){const d=hx(pn.DSW,j);if(d)inp[d]=!!((pst.dsw>>j)&1)}}
+const SEG={0:'abcdef',1:'bc',2:'abged',3:'abgcd',4:'fgbc',5:'afgcd',6:'afgedc',7:'abc',8:'abcdefg',9:'abcfgd','-':'g'};
+function seg7(ch){const on=SEG[ch]||'',P={a:'M6 3h22l-4 4H10z',b:'M29 5v20l-4-3V9z',c:'M29 31v20l-4-3V34z',d:'M6 53h22l-4-4H10z',e:'M5 31v20l4-3V34z',f:'M5 5v20l4-3V9z',g:'M7 28l3-3h14l3 3-3 3H10z'};
+  return`<svg viewBox="0 0 34 56">${Object.keys(P).map(k=>`<path d="${P[k]}" fill="${on.includes(k)?'#ff2a1f':'#3a0d0b'}"/>`).join('')}</svg>`}
+function updatePanel(){if(mode!=='panel')return;
+  document.querySelectorAll('#pnl [data-o]').forEach(el=>el.classList.toggle('on',!!dev[pn[el.dataset.o]]));
+  document.querySelectorAll('#pnl [data-pb]').forEach(el=>el.classList.toggle('on',!!pst.pb[el.dataset.pb]));
+  document.querySelectorAll('#pnl [data-ss]').forEach(el=>el.classList.toggle('on',!!pst.ss[el.dataset.ss]));
+  $('#dswv').textContent=String(pst.dsw);$('#kSet').classList.toggle('on',pst.set);
+  const dg=k=>{let v=0;for(let j=0;j<4;j++)if(dev[hx(pn[k],j)])v|=1<<j;return v<=9?String(v):'-'};
+  $('#dpl1').innerHTML=seg7(dg('DPL1'));$('#dpl2').innerHTML=seg7(dg('DPL2'));
+  const R=!!dev[pn.RY2],L=!!dev[pn.RY1];let o='';
+  o+=`<rect x="2" y="12" width="996" height="266" fill="#00bfc2" stroke="#138a8d" stroke-width="3"/>`;
+  const off=((belt*8.35)%60+60)%60;for(let x=off;x<1000;x+=60)o+=`<line x1="${x.toFixed(1)}" y1="14" x2="${x.toFixed(1)}" y2="276" stroke="#00aaad" stroke-width="3"/>`;
+  if(pst.pal){const x=holeX();
+    o+=`<rect x="${(x-70).toFixed(1)}" y="16" width="140" height="258" rx="4" fill="#7d7d7d" stroke="${pst.set?'#ffd21f':'#5d5d5d'}" stroke-width="${pst.set?7:3}"/>`;
+    ROWY.forEach((y,i)=>{o+=pst.scr[i]?`<circle cx="${x.toFixed(1)}" cy="${y}" r="20" fill="#dde1e6" stroke="#8b9097" stroke-width="3"/><path d="M${(x-11).toFixed(1)} ${y}h22M${x.toFixed(1)} ${y-11}v22" stroke="#6f747b" stroke-width="4"/>`
+      :`<circle cx="${x.toFixed(1)}" cy="${y}" r="14" fill="#333" stroke="#a5a5a5" stroke-width="3"/>`})}
+  const lsb=(cx,y,k,on)=>`<rect x="${cx-46}" y="${y-19}" width="92" height="38" rx="3" fill="${on?'#ffd21f':'#26304a'}" fill-opacity="${on?1:.9}" stroke="#aab3c5" stroke-width="2"/><text x="${cx}" y="${y+10}" text-anchor="middle" font-size="28" font-weight="700" fill="${on?'#2b2200':'#fff'}">${k}</text>`;
+  o+=`<rect x="26" y="0" width="108" height="290" fill="#5a5a5a" fill-opacity=".55"/>`;
+  [['LS5',0],['LS4',1],['LS3',2],['LS2',3]].forEach(([k,i])=>{o+=lsb(LSX,ROWY[i],k,!!inp[pn[k]])});
+  o+=`<rect x="861" y="196" width="108" height="94" fill="#5a5a5a" fill-opacity=".55"/>`+lsb(LS1X,ROWY[3],'LS1',!!inp[pn.LS1]);
+  if(R&&L)o+=`<text x="500" y="150" text-anchor="middle" font-size="28" font-weight="700" fill="#e5322d">RY1・RY2 同時ON</text>`;
+  $('#cv2').innerHTML=o;
+  $('#kpal').textContent=pst.pal?'パレット番号 '+(pst.scr[2]*1+pst.scr[1]*2+pst.scr[0]*4):'パレットなし'}
+{const P=$('#pnl');
+  P.addEventListener('pointerdown',e=>{const pb=e.target.closest('[data-pb]'),ss=e.target.closest('[data-ss]'),ds=e.target.closest('[data-dsw]'),pk=e.target.closest('[data-pk]');
+    if(pb){e.preventDefault();pst.pb[pb.dataset.pb]=true;try{pb.setPointerCapture(e.pointerId)}catch(_){}}
+    else if(ss){pst.ss[ss.dataset.ss]=!pst.ss[ss.dataset.ss]}
+    else if(ds){pst.dsw=(pst.dsw+ +ds.dataset.dsw+10)%10}
+    else if(pk){const k=pk.dataset.pk;if(k==='set')pst.set=!pst.set;else if(k==='in'){pst.pal=true;wp=100}else if(k==='out'){pst.pal=false;pst.set=false}}
+    else return;panelIn();lastSig='';updatePanel()});
+  const up=e=>{const pb=e.target.closest('[data-pb]');if(pb){pst.pb[pb.dataset.pb]=false;panelIn();updatePanel()}};
+  P.addEventListener('pointerup',up);P.addEventListener('pointercancel',up);P.addEventListener('contextmenu',e=>e.preventDefault());
+  const w=$('#cvw2'),pos=e=>{const b=$('#cv2').getBoundingClientRect();return[(e.clientX-b.left)*1000/b.width,(e.clientY-b.top)*290/b.height]};
+  const mv=e=>{const[sx]=pos(e);wp=Math.min(100,Math.max(0,(sx-HX0)/(HX1-HX0)*100));panelIn();lastSig='';updatePanel()};
+  w.addEventListener('pointerdown',e=>{if(!pst.pal)return;const[sx,sy]=pos(e),x=holeX();
+    if(pst.set){if(Math.abs(sx-x)<70){let i=0,dm=1e9;ROWY.forEach((y,j)=>{const d=Math.abs(sy-y);if(d<dm){dm=d;i=j}});pst.scr[i]=!pst.scr[i];panelIn();lastSig='';updatePanel()}return}
+    drag=true;try{w.setPointerCapture(e.pointerId)}catch(_){}mv(e)});
+  w.addEventListener('pointermove',e=>{if(drag)mv(e)});
+  const end=()=>{drag=false};w.addEventListener('pointerup',end);w.addEventListener('pointercancel',end)}
+function scan0(){for(const d in inp)dev[d]=!!inp[d];scan(0)}
+function tick(){const now=performance.now(),dt=Math.min(now-last,100)*speed;last=now;if(mode==='panel')panelStep(dt);else conveyor(dt);
+  simT+=dt;setSM();for(const d in inp)dev[d]=!!inp[d];scan(dt);
+  if(!raf)raf=requestAnimationFrame(()=>{raf=0;const sig=JSON.stringify([nodes,cond,dev,Object.keys(tmr).map(k=>Math.floor(tmr[k].acc/100)),cnt,dr,opErr,Math.round(wp*2)]);if(sig!==lastSig){lastSig=sig;render();updateIO()}})}
+function startRun(){if(timer)return;last=performance.now();timer=setInterval(tick,20);$('#bRun').textContent='■ 停止';$('#bRun').className='btn stop'}
+function stopRun(){clearInterval(timer);timer=0;$('#bRun').textContent='▶ 運転';$('#bRun').className='btn pri'}
+function resetDev(){dev={};prev={};tmr={};cnt={};edge={};dr={};opErr='';simT=0;nodes=null;cond=null;lastSig='';
+  for(const d in inp)inp[d]=false;wp=mode==='panel'?100:0;belt=0;if(mode==='panel'){pst.pb={};panelIn()}else{applyDsw();lsSet()}setSM()}
+
+/* ---------- 描画 ---------- */
+function lampColor(t){if(/赤|異常|非常|停止|ブザー/.test(t))return'var(--red)';if(/青|緑|運転|正転|逆転/.test(t))return'var(--grn)';return'var(--amb)'}
+const short=(s,n)=>{s=String(s||'');return s.length>n?s.slice(0,n)+'…':s};
+function cellSvg(c,r,col,run){
+  const x=colX(col),w=colW(col),y=r*CH+26,k=c.k,ON='var(--on)',OFF='var(--wire)';
+  const L=run&&!!nodes?.[r]?.[col];
+  const ln=(a,b,p)=>`<line x1="${a}" y1="${y}" x2="${b}" y2="${y}" stroke="${p?ON:OFF}" stroke-width="${p?3.2:1.6}"/>`;
+  let o='';
+  if(c.v&&col<NC){const p=run&&!!nodes?.[r]?.[col+1];o+=`<line x1="${x+w}" y1="${y}" x2="${x+w}" y2="${y+CH}" stroke="${p?ON:OFF}" stroke-width="${p?3.2:1.6}"/>`}
+  const bad=BITK.includes(k)&&k&&!valid(c.d);
+  const lab=(tx,ty,anchor='middle')=>`<text x="${tx}" y="${ty}" text-anchor="${anchor}" font-size="12.5" font-weight="700" fill="${bad?'var(--red)':'var(--ink)'}">${esc(c.d||'?')}</text>`;
+  const cm=prog.cm[c.d]||SM_C[c.d];
+  if(k==='h')o+=ln(x,x+w,L);
+  else if(k&&'abpf'.includes(k)){
+    const cx=x+w/2,cd=run&&!!cond?.[r]?.[col];
+    o+=ln(x,cx-7,L)+ln(cx+7,x+w,L&&cd);
+    if(cd)o+=`<rect x="${cx-7}" y="${y-11}" width="14" height="22" fill="${ON}" opacity=".9"/>`;
+    o+=`<path d="M${cx-7} ${y-11}V${y+11}M${cx+7} ${y-11}V${y+11}" stroke="var(--ink)" stroke-width="2.2" fill="none"/>`;
+    if(k==='b')o+=`<path d="M${cx-11} ${y+10}L${cx+11} ${y-10}" stroke="var(--ink)" stroke-width="1.8"/>`;
+    if(k==='p')o+=`<path d="M${cx} ${y+7}V${y-7}M${cx-4} ${y-3}L${cx} ${y-7}L${cx+4} ${y-3}" stroke="${cd?'#fff':'var(--ink)'}" stroke-width="1.6" fill="none"/>`;
+    if(k==='f')o+=`<path d="M${cx} ${y-7}V${y+7}M${cx-4} ${y+3}L${cx} ${y+7}L${cx+4} ${y+3}" stroke="${cd?'#fff':'var(--ink)'}" stroke-width="1.6" fill="none"/>`;
+    o+=lab(cx,y-16);
+    if(cm)o+=`<text x="${cx}" y="${y+26}" text-anchor="middle" font-size="10" fill="var(--mut)">${esc(short(cm,5))}</text>`}
+  else if(k==='o'){
+    const cx=x+w-30,on=L;
+    o+=ln(x,cx-11,L)+ln(cx+11,x+w,false);
+    o+=`<path d="M${cx-6} ${y-12}Q${cx-14} ${y} ${cx-6} ${y+12}M${cx+6} ${y-12}Q${cx+14} ${y} ${cx+6} ${y+12}" stroke="${on?ON:'var(--ink)'}" stroke-width="${on?3:2}" fill="none"/>`;
+    if(run&&dev[c.d])o+=`<circle cx="${cx}" cy="${y}" r="4.5" fill="${ON}"/>`;
+    o+=lab(cx,y-17);
+    const t=c.d[0];
+    if(valid(c.d)&&(t==='T'||t==='C')){
+      let s='K'+c.n;
+      if(run){s=t==='T'?((tmr[c.d]?.acc||0)/1000).toFixed(1)+'/'+(c.n/10).toFixed(1)+'秒':(cnt[c.d]?.cur||0)+'/'+c.n}
+      o+=`<text x="${x+4}" y="${y-7}" font-size="11" font-weight="700" fill="${run?ON:'var(--mut)'}">${esc(s)}</text>`}
+    if(cm)o+=`<text x="${x+4}" y="${y+26}" font-size="10" fill="var(--mut)">${esc(short(cm,8))}</text>`}
+  else if(k==='q'){
+    const cd=run&&!!cond?.[r]?.[col],ok=cellOk(c),a=c.args||[],tc=cd?'#fff':ok?'var(--ink)':'var(--red)';
+    o+=ln(x,x+3,L)+ln(x+w-3,x+w,L&&cd);
+    o+=`<rect x="${x+3}" y="${y-17}" width="${w-6}" height="34" rx="3" fill="${cd?ON:'var(--bg)'}" stroke="${L?ON:'var(--ink)'}" stroke-width="1.6"/>`;
+    const fs=Math.max(a[0]||'',a[1]||'').length>5?9.5:10.5;
+    o+=`<text x="${x+w/2}" y="${y-3}" text-anchor="middle" font-size="${fs}" font-weight="700" fill="${tc}">${esc(c.op+' '+(a[0]||'?'))}</text>`;
+    o+=`<text x="${x+w/2}" y="${y+11}" text-anchor="middle" font-size="${fs}" font-weight="700" fill="${tc}">${esc(a[1]||'?')}</text>`;
+    if(run&&ok)o+=`<text x="${x+w/2}" y="${y+28}" text-anchor="middle" font-size="9.5" fill="var(--mut)">${rd(a[0])} : ${rd(a[1])}</text>`}
+  else if(k==='i'){
+    const ok=cellOk(c),a=c.args||[],bx=x+8,bw=w-12,tc=L?'#fff':ok?'var(--ink)':'var(--red)',as=a.join(' ');
+    o+=ln(x,bx,L);
+    o+=`<rect x="${bx}" y="${y-17}" width="${bw}" height="34" rx="2" fill="${L?ON:'var(--bg)'}" stroke="${L?ON:'var(--ink)'}" stroke-width="1.8"/>`;
+    o+=`<text x="${bx+bw/2}" y="${y-3}" text-anchor="middle" font-size="12" font-weight="700" fill="${tc}">${esc((c.op||'?')+(c.p?'P':''))}</text>`;
+    o+=`<text x="${bx+bw/2}" y="${y+11}" text-anchor="middle" font-size="${as.length>12?9.5:10.5}" font-weight="700" fill="${tc}">${esc(as||'?')}</text>`;
+    const dd=destOf(c);
+    if(run&&ok&&dd)o+=`<text x="${bx}" y="${y+28}" font-size="10" font-weight="700" fill="${ON}">${esc(dd)} = ${rd(dd)}</text>`}
+  else if(k==='s'||k==='r'){
+    const bx=x+12,bw=w-16;
+    o+=ln(x,bx,L);
+    o+=`<rect x="${bx}" y="${y-12}" width="${bw}" height="24" rx="2" fill="${L?ON:'var(--bg)'}" stroke="${L?ON:'var(--ink)'}" stroke-width="1.8"/>`;
+    o+=`<text x="${bx+bw/2}" y="${y+4.5}" text-anchor="middle" font-size="12.5" font-weight="700" fill="${L?'#fff':bad?'var(--red)':'var(--ink)'}">${k==='s'?'SET':'RST'} ${esc(c.d||'?')}</text>`;
+    if(cm)o+=`<text x="${bx}" y="${y+26}" font-size="10" fill="var(--mut)">${esc(short(cm,8))}</text>`}
+  return o}
+function render(){
+  const rows=prog.rows,R=rows.length,H=R*CH+6,run=mode!=='edit',svg=$('#lad');
+  let s='';
+  if(!run)for(let r=0;r<R;r++)for(let c=0;c<=NC;c++)s+=`<rect x="${colX(c)+1.5}" y="${r*CH+3}" width="${colW(c)-3}" height="${CH-6}" rx="5" fill="none" stroke="var(--line)" stroke-dasharray="3 3"/>`;
+  if(sel&&!run)s+=`<rect x="${colX(sel.c)+1}" y="${sel.r*CH+2}" width="${colW(sel.c)-2}" height="${CH-4}" rx="6" fill="var(--on)" fill-opacity=".1" stroke="var(--on)" stroke-width="2.5"/>`;
+  s+=`<line x1="${X0}" y1="0" x2="${X0}" y2="${H}" stroke="${run?'var(--on)':'var(--wire)'}" stroke-width="4"/>`;
+  s+=`<line x1="${W-X0}" y1="0" x2="${W-X0}" y2="${H}" stroke="var(--wire)" stroke-width="4"/>`;
+  for(let r=0;r<R;r++)for(let c=0;c<=NC;c++)s+=cellSvg(rows[r][c],r,c,run);
+  svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  svg.style.width=zoom?W*1.25+'px':'100%';svg.style.maxWidth=zoom?'none':'720px';svg.style.aspectRatio=`${W}/${H}`;
+  svg.innerHTML=s}
+function used(){const m={X:new Set,Y:new Set,M:new Set,T:new Set,C:new Set,D:new Set},KX=new Set,KY=new Set,Kyo=new Set;
+  for(const row of prog.rows)for(const c of row){
+    if(c.k&&BITK.includes(c.k)&&valid(c.d)&&!isSM(c.d))m[c.d[0]].add(c.d);
+    if(c.k==='q'||c.k==='i'){const a=c.args||[],dd=c.k==='i'?destOf(c):'';
+      a.forEach(x=>{if(RE_D.test(x)){m.D.add(x);if(x===dd&&(c.op==='*'||c.op==='/'))m.D.add(nextD(x))}
+        else if(RE_TC.test(x))m[x[0]].add(x);
+        else{const b=knBits(x);if(!b)return;const t=x[2];if(t==='X')KX.add(x);else if(t==='Y'){if(c.k==='i'&&c.op==='BCD'&&x===dd)KY.add(x);else Kyo.add(x)}else b.forEach(d=>m.M.add(d))}})}}
+  const xb=new Set([...KX].flatMap(knBits)),yb=new Set([...KY].flatMap(knBits));
+  Kyo.forEach(g=>knBits(g).forEach(d=>{if(!yb.has(d))m.Y.add(d)}));
+  const srt=(t,a)=>[...a].sort((p,q)=>(t==='X'||t==='Y')?parseInt(p.slice(1),16)-parseInt(q.slice(1),16):+p.slice(1)-+q.slice(1));
+  for(const t in m)m[t]=srt(t,m[t]);
+  const lsd=new Set(prog.cv.ls.map(e=>e[0]));m.X=m.X.filter(d=>!xb.has(d)&&!lsd.has(d));m.Y=m.Y.filter(d=>!yb.has(d));m.KX=[...KX];m.KY=[...KY];return m}
+function applyDsw(){if(!prog)return;for(const g of used().KX){const b=knBits(g),n=b.length/4,v=dswV[g]||(dswV[g]=Array(n).fill(0));
+  for(let i=0;i<n;i++)for(let j=0;j<4;j++)inp[b[i*4+j]]=!!(((v[i]||0)>>j)&1)}}
+function renderIO(){const u=used(),cm=prog.cm;
+  $('#ins').innerHTML=u.X.map(d=>`<button class="in ${({sw:'sw',es:'es'})[prog.it[d]]||'pb'}" data-d="${esc(d)}"${prog.it[d]==='sw'||prog.it[d]==='es'?' data-lk="1"':''}><i></i><b>${esc(d)}</b><span>${esc(cm[d]||'')}</span></button>`).join('')||'<span class="chip">入力なし</span>';
+  $('#outs').innerHTML=u.Y.map(d=>`<div class="lamp" data-d="${esc(d)}" style="--lc:${lampColor(cm[d]||'')}"><i></i><b>${esc(d)}</b><span>${esc(cm[d]||'')}</span></div>`).join('')||'<span class="chip">出力なし</span>';
+  const mon=[...u.M,...u.T,...u.C];$('#monH').classList.toggle('hide',!mon.length&&!u.D.length);
+  $('#mon').innerHTML=mon.map(d=>`<span class="chip" data-d="${esc(d)}">${esc(d)} <small>${esc(cm[d]||'')}</small> <em></em></span>`).join('')
+   +u.D.map(d=>`<span class="chip" data-w="${esc(d)}">${esc(d)} <small>${esc(cm[d]||'')}</small> <em></em></span>`).join('');
+  $('#cvH').classList.toggle('hide',!cvOn());$('#cvw').classList.toggle('hide',!cvOn());
+  $('#dswH').classList.toggle('hide',!u.KX.length);$('#segH').classList.toggle('hide',!u.KY.length);
+  $('#dsw').innerHTML=u.KX.map(g=>{const b=knBits(g),n=b.length/4;dswV[g]=dswV[g]||Array(n).fill(0);
+    let dg='';for(let i=n-1;i>=0;i--)dg+=`<div class="dd"><button data-g="${g}" data-i="${i}" data-s="1" aria-label="上げる">▲</button><output data-g="${g}" data-i="${i}">0</output><button data-g="${g}" data-i="${i}" data-s="-1" aria-label="下げる">▼</button></div>`;
+    return`<div class="panel"><div class="pl"><b>${esc(g)}</b> ${esc(cm[g]||'')}<small>${b[0]}〜${b[b.length-1]}・BCD</small></div><div class="dgs">${dg}</div></div>`}).join('');
+  $('#seg').innerHTML=u.KY.map(g=>{const b=knBits(g);return`<div class="panel"><div class="pl"><b>${esc(g)}</b> ${esc(cm[g]||'')}<small>${b[0]}〜${b[b.length-1]}</small></div><div class="s7" data-g="${g}"></div></div>`}).join('');
+  updateIO()}
+function updateIO(){
+  document.querySelectorAll('#io [data-d]').forEach(el=>{const d=el.dataset.d,t=d[0];
+    el.classList.toggle('on',t==='X'?!!inp[d]:!!dev[d]);
+    const em=el.querySelector('em');
+    if(em){if(t==='T')em.textContent=((tmr[d]?.acc||0)/1000).toFixed(1)+'s';else if(t==='C')em.textContent=String(cnt[d]?.cur||0)}});
+  document.querySelectorAll('#io [data-w]').forEach(el=>{el.querySelector('em').textContent=String(dr[el.dataset.w]|0)});
+  document.querySelectorAll('#dsw output').forEach(el=>{el.textContent=String(dswV[el.dataset.g]?.[+el.dataset.i]||0)});
+  document.querySelectorAll('#seg .s7').forEach(el=>{const b=knBits(el.dataset.g),n=b.length/4;let s='';
+    for(let i=n-1;i>=0;i--){let v=0;for(let j=0;j<4;j++)if(dev[b[i*4+j]])v|=1<<j;s+=`<span>${v<=9?v:'-'}</span>`}el.innerHTML=s});
+  drawCv();updatePanel();
+  $('#opErr').textContent=mode!=='edit'&&opErr?'演算エラー:'+opErr:''}
+const CX1=20,CX2=320,CBW=34,cvX=pos=>CX1+CBW/2+pos/100*(CX2-CX1-CBW);
+function drawCv(){const svg=$('#cv');if(!svg||!cvOn()||mode!=='run')return;
+  svg.setAttribute('viewBox','0 0 340 104');
+  const cv=prog.cv,R=!!dev[cv.r],L=!!dev[cv.l],bx=CX1+wp/100*(CX2-CX1-CBW);let o='';
+  o+=`<text x="${CX1-8}" y="13" font-size="12" font-weight="700" fill="${L&&!R?'var(--on)':'var(--mut)'}">◀ 左行 ${esc(cv.l)}</text>`;
+  o+=`<text x="${CX2+8}" y="13" text-anchor="end" font-size="12" font-weight="700" fill="${R&&!L?'var(--on)':'var(--mut)'}">右行 ${esc(cv.r)} ▶</text>`;
+  if(R&&L)o+=`<text x="170" y="13" text-anchor="middle" font-size="12" font-weight="700" fill="var(--red)">右行・左行 同時ON</text>`;
+  o+=`<rect x="${CX1-14}" y="40" width="${CX2-CX1+28}" height="26" rx="13" fill="#2a2f37"/>`;
+  o+=`<line x1="${CX1}" y1="53" x2="${CX2}" y2="53" stroke="#5b636f" stroke-width="16" stroke-dasharray="3 13" stroke-dashoffset="${(-belt*2.7).toFixed(1)}"/>`;
+  o+=`<circle cx="${CX1-1}" cy="53" r="11" fill="#3b424c" stroke="#7d8692"/><circle cx="${CX2+1}" cy="53" r="11" fill="#3b424c" stroke="#7d8692"/>`;
+  o+=`<rect x="${bx.toFixed(1)}" y="20" width="${CBW}" height="20" rx="3" fill="var(--amb)" stroke="#8a6200" stroke-width="1.5"/><text x="${(bx+CBW/2).toFixed(1)}" y="34.5" text-anchor="middle" font-size="11" font-weight="700" fill="#3a2a00">ワーク</text>`;
+  cv.ls.forEach(([d,pos],i)=>{if(!d)return;const x=cvX(pos),on=!!inp[d];
+    o+=`<path d="M${x} 68L${x-8} 82H${x+8}Z" fill="${on?'var(--amb)':'var(--bg)'}" stroke="var(--ink)" stroke-width="1.5"/>`;
+    o+=`<text x="${x}" y="96" text-anchor="${pos<8?'start':pos>92?'end':'middle'}" font-size="10.5" font-weight="700" fill="${on?'var(--ink)':'var(--mut)'}">LS${i+1}・${esc(d)}</text>`});
+  svg.innerHTML=o}
+{const w=$('#cvw');const mv=e=>{const b=$('#cv').getBoundingClientRect(),sx=(e.clientX-b.left)*340/b.width;
+    wp=Math.min(100,Math.max(0,(sx-CX1-CBW/2)/(CX2-CX1-CBW)*100));lsSet();lastSig='';drawCv();updateIO()};
+  w.addEventListener('pointerdown',e=>{drag=true;try{w.setPointerCapture(e.pointerId)}catch(_){}mv(e)});
+  w.addEventListener('pointermove',e=>{if(drag)mv(e)});
+  const end=()=>{drag=false};w.addEventListener('pointerup',end);w.addEventListener('pointercancel',end)}
+function refresh(){render();$('#pname').textContent=prog.name||'自作回路';
+  $('#note').classList.toggle('hide',!prog.note);$('#noteT').textContent=prog.note||''}
+
+/* ---------- モード ---------- */
+function setMode(m){mode=m;$('#mE').classList.toggle('on',m==='edit');$('#mR').classList.toggle('on',m==='run');$('#mP').classList.toggle('on',m==='panel');
+  $('#barE').classList.toggle('hide',m!=='edit');$('#barR').classList.toggle('hide',m==='edit');$('#io').classList.toggle('hide',m!=='run');$('#pnl').classList.toggle('hide',m!=='panel');
+  $('#note').classList.toggle('hide',m==='panel'||!prog.note);
+  $('#hint').textContent=m==='edit'?'マスをタップして接点・コイルを置きます。縦線はマスを開いて「縦線」を押すと、そのマスの右端から上の行へ引けます。':'通電している線と接点が青く光ります。下の操作盤で入力を操作してください。';
+  sel=null;resetDev();
+  if(m==='run'){renderIO();scan0();startRun()}else if(m==='panel'){scan0();startRun();updatePanel()}else{stopRun();nodes=null}
+  if(m==='panel')$('#hint').textContent='試験盤のスイッチを操作してください。パレットは指でドラッグできます。ラダー図は下に表示されます。';
+  render()}
+$('#mE').onclick=()=>setMode('edit');$('#mR').onclick=()=>setMode('run');$('#mP').onclick=()=>setMode('panel');
+$('#bPn').onclick=()=>{
+  sh.innerHTML=`<div class="shh"><b>試験盤のI/O割付</b><button class="btn" id="shx">完了</button></div>
+  <p class="hint" style="margin:0">DSW・DPLは先頭の番号を入れると、そこから4点(BCD 1桁)を使います。空欄の機器は使いません。</p>
+  <div class="pgrid" style="grid-template-columns:repeat(auto-fill,minmax(130px,1fr));margin-top:8px">${PN_KEYS.map(k=>`<div class="f" style="margin-top:4px"><label for="pn_${k}">${PN_LAB[k]}</label><input id="pn_${k}" autocapitalize="characters" autocomplete="off"></div>`).join('')}</div>
+  <label class="chk"><input type="checkbox" id="pn5"> PB5はb接点配線(押していない時にON)</label>
+  <div class="ops"><button class="btn" id="pnd">初期値に戻す</button></div><p class="err" id="pnerr"></p>`;
+  const fill=()=>{PN_KEYS.forEach(k=>$('#pn_'+k).value=pn[k]||'');$('#pn5').checked=pn.PB5NC};fill();
+  const apply=()=>{const bad=[];PN_KEYS.forEach(k=>{const v=canon($('#pn_'+k).value.trim().toUpperCase());pn[k]=v;
+      const io=/^(RY|PL|DPL)/.test(k)?'Y':'X';if(v&&!new RegExp('^'+io+'[0-9A-F]{1,3}$').test(v))bad.push(PN_LAB[k])});
+    pn.PB5NC=$('#pn5').checked;savePn();$('#pnerr').textContent=bad.length?'書き方を確認してください:'+bad.join('、'):'';
+    if(mode==='panel'){for(const d in inp)inp[d]=false;panelIn();lastSig='';updatePanel()}};
+  sh.querySelectorAll('input').forEach(el=>el.oninput=el.onchange=apply);
+  $('#pnd').onclick=()=>{pn={...PN_DEF};fill();apply()};
+  ov.classList.add('show');$('#shx').onclick=()=>ov.classList.remove('show')};
+$('#bRun').onclick=()=>timer?stopRun():startRun();
+$('#spd').onchange=e=>speed=+e.target.value;
+$('#bRst').onclick=()=>{resetDev();scan0();lastSig='';render();updateIO()};
+const zt=()=>{zoom=!zoom;$('#bZoomE').textContent=$('#bZoomR').textContent=zoom?'全体表示':'拡大表示';render()};
+$('#bZoomE').onclick=zt;$('#bZoomR').onclick=zt;
+
+/* 入力操作 */
+const ins=$('#ins');
+ins.addEventListener('pointerdown',e=>{const b=e.target.closest('.in');if(!b)return;e.preventDefault();const d=b.dataset.d;
+  if(b.dataset.lk)inp[d]=!inp[d];else{inp[d]=true;try{b.setPointerCapture(e.pointerId)}catch(_){}}updateIO()});
+const up=e=>{const b=e.target.closest('.in');if(!b||b.dataset.lk)return;inp[b.dataset.d]=false;updateIO()};
+ins.addEventListener('pointerup',up);ins.addEventListener('pointercancel',up);
+ins.addEventListener('contextmenu',e=>e.preventDefault());
+ins.addEventListener('keydown',e=>{const b=e.target.closest('.in');if(!b||(e.key!==' '&&e.key!=='Enter'))return;e.preventDefault();const d=b.dataset.d;if(b.dataset.lk){if(!e.repeat)inp[d]=!inp[d]}else inp[d]=true;updateIO()});
+ins.addEventListener('keyup',e=>{const b=e.target.closest('.in');if(b&&!b.dataset.lk){inp[b.dataset.d]=false;updateIO()}});
+
+$('#dsw').addEventListener('click',e=>{const b=e.target.closest('button[data-s]');if(!b)return;const g=b.dataset.g,i=+b.dataset.i,v=dswV[g];
+  v[i]=((v[i]||0)+ +b.dataset.s+10)%10;applyDsw();updateIO()});
+/* ---------- 編集 ---------- */
+const sel_=$('#preset');
+sel_.innerHTML='<option value="">サンプル回路を開く…</option>'+PRESETS.map((p,i)=>`<option value="${i}">${esc(p.name)}</option>`).join('');
+sel_.onchange=()=>{if(sel_.value==='')return;pushUndo(JSON.stringify(prog));prog=fromPreset(+sel_.value);sel_.value='';save();refresh()};
+$('#bUndo').onclick=()=>{const s=undo.pop();if(s){prog=norm(JSON.parse(s));save();refresh()}};
+$('#bAdd').onclick=()=>{pushUndo(JSON.stringify(prog));prog.rows.push(emptyRow());save();render()};
+$('#bClr').onclick=()=>{pushUndo(JSON.stringify(prog));prog={rows:[emptyRow(),emptyRow(),emptyRow()],cm:{},it:{},note:'',name:'',cv:normCv()};save();refresh()};
+const ov=$('#ov'),sh=$('#sh');
+ov.addEventListener('click',e=>{if(e.target===ov)closeSheet()});
+$('#lad').addEventListener('click',e=>{if(mode!=='edit')return;const svg=$('#lad'),b=svg.getBoundingClientRect(),H=prog.rows.length*CH+6;
+  const sx=(e.clientX-b.left)*W/b.width,sy=(e.clientY-b.top)*H/b.height;
+  const r=Math.floor(sy/CH);if(r<0||r>=prog.rows.length||sx<X0||sx>W-X0)return;
+  const c=sx>=X0+NC*CW?NC:Math.floor((sx-X0)/CW);openCell(r,c)});
+function openCell(r,c){sel={r,c};snap=JSON.stringify(prog);render();drawSheet();ov.classList.add('show')}
+function closeSheet(){ov.classList.remove('show');if(sel&&snap&&snap!==JSON.stringify(prog))pushUndo(snap);snap='';sel=null;save();render()}
+function icon(k){const s='stroke="currentColor" stroke-width="2" fill="none"';
+  const con=`<path d="M2 11H15M29 11H42M15 3V19M29 3V19" ${s}/>`;
+  return`<svg width="44" height="22" viewBox="0 0 44 22">${({'':`<rect x="6" y="3" width="32" height="16" rx="3" stroke="currentColor" stroke-dasharray="3 3" fill="none"/>`,
+   h:`<path d="M2 11H42" ${s}/>`,a:con,b:con+`<path d="M12 19L32 3" ${s}/>`,p:con+`<path d="M22 17V5M18 9L22 5L26 9" ${s}/>`,f:con+`<path d="M22 5V17M18 13L22 17L26 13" ${s}/>`,
+   o:`<path d="M2 11H14M30 11H42M18 2Q11 11 18 20M26 2Q33 11 26 20" ${s}/>`,s:`<rect x="6" y="3" width="32" height="16" ${s}/><text x="22" y="15.5" text-anchor="middle" font-size="10" font-weight="700" fill="currentColor">SET</text>`,
+   r:`<rect x="6" y="3" width="32" height="16" ${s}/><text x="22" y="15.5" text-anchor="middle" font-size="10" font-weight="700" fill="currentColor">RST</text>`,
+   q:`<path d="M2 11H6M38 11H42" ${s}/><rect x="6" y="3" width="32" height="16" ${s}/><text x="22" y="15.5" text-anchor="middle" font-size="10" font-weight="700" fill="currentColor">&gt;=</text>`,
+   i:`<rect x="4" y="3" width="36" height="16" ${s}/><text x="22" y="15.5" text-anchor="middle" font-size="10" font-weight="700" fill="currentColor">MOV</text>`})[k]}</svg>`}
+function drawSheet(){const {r,c}=sel,cell=prog.rows[r][c],out=c===NC,K=out?KO:KC;
+  sh.innerHTML=`<div class="shh"><b>${r+1}行目・${out?'出力欄':(c+1)+'列目'}</b><button class="btn" id="shx">完了</button></div>
+  <div class="pal">${K.map(([k,l])=>`<button data-k="${k}" class="${cell.k===k?'on':''}">${icon(k)}<span>${l}</span></button>`).join('')}${out||r===0?'':`<button id="vv" class="${prog.rows[r-1][c].v?'on':''}"><svg width="44" height="22" viewBox="0 0 44 22"><path d="M2 11H34M34 0V11" stroke="currentColor" stroke-width="2" fill="none"/></svg><span>縦線(右端↑)</span></button>`}</div>
+  <div id="dbox">
+   <div class="f"><label for="dv">デバイス(X・Yは16進、M・T・Cは10進。SM400=常時ON、SM412=1秒クロック)</label>
+    <div class="row" style="margin-bottom:6px">${'XYMTC'.split('').map(l=>`<button class="btn lt" data-l="${l}">${l}</button>`).join('')}</div>
+    <input id="dv" autocomplete="off" autocapitalize="characters" spellcheck="false"></div>
+   <div class="f" id="kbox"><label for="kn" id="klab">設定値 K</label><input id="kn" type="number" inputmode="numeric" min="0"></div>
+   <div class="f"><label for="cmt">コメント(同じデバイス全体に付きます)</label><input id="cmt" maxlength="16"></div>
+   <div class="f" id="itbox"><label>入力の種類</label><div class="row"><button class="btn" data-it="pb">押ボタン(押す間ON)</button><button class="btn" data-it="sw">切換スイッチ</button><button class="btn" data-it="es">非常停止(押しロック)</button></div></div>
+   </div>
+  <div id="qbox">
+   <div class="f"><label>比較の種類(S1 ○ S2 が成り立てば導通)</label><div class="pal c4">${CMPS.map(o=>`<button data-cmp="${esc(o)}">${esc(o)}</button>`).join('')}</div></div>
+   <div class="f"><label for="q0">S1</label><input id="q0" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="例:D0"></div>
+   <div class="f"><label for="q1">S2</label><input id="q1" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="例:K10"></div></div>
+  <div id="ibox">
+   <div class="f"><label>命令</label><div class="pal c4">${Object.keys(SPEC).map(o=>`<button data-op2="${esc(o)}">${esc(o)}</button>`).join('')}</div></div>
+   <label class="chk"><input type="checkbox" id="ip"${cell.p?' checked':''}> パルス実行(〇〇P)… 立上りで1回だけ実行</label>
+   <p class="hint" id="ihelp" style="margin:4px 0 0"></p><div id="iargs"></div></div>
+  <p class="hint" id="opnd" style="margin:8px 0 0">オペランド:K10=10進定数、H1F=16進定数、D0=データレジスタ、K4X10=X10〜X1Fの16点(K1〜K4で4〜16点)、T0・C0=現在値</p>
+  <p class="err" id="err"></p>
+  <div class="ops"><button class="btn" data-op="up">上に行を挿入</button><button class="btn" data-op="dn">下に行を挿入</button><button class="btn" data-op="del">この行を削除</button></div>`;
+  $('#dv').value=cell.d;$('#kn').value=cell.n||'';
+  const qa=cell.args||[];$('#q0').value=qa[0]||'';$('#q1').value=qa[1]||'';buildArgs(cell);syncSheet();
+  $('#shx').onclick=closeSheet;
+  sh.querySelectorAll('.pal button[data-k]').forEach(b=>b.onclick=()=>{const k=b.dataset.k;cell.k=k;
+    if(BITK.includes(k)&&k&&!cell.d){cell.d=out?'Y0':'X0';$('#dv').value=cell.d}
+    if(!BITK.includes(k)||!k)cell.d='';
+    if(k==='q'&&!CMPS.includes(cell.op)){cell.op='>=';cell.args=['D0','K10'];$('#q0').value='D0';$('#q1').value='K10'}
+    if(k==='i'&&!SPEC[cell.op]){cell.op='MOV';cell.args=['K0','D0'];cell.p=false;buildArgs(cell)}
+    if(out&&isOutK(k))fillToCoil(r);
+    sh.querySelectorAll('.pal button[data-k]').forEach(x=>x.classList.toggle('on',x===b));syncSheet();commit()});
+  sh.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{const dv=$('#dv');let n=dv.value.replace(/^[A-Z]+/i,'');if(!n)n='0';dv.value=b.dataset.l+n;dv.dispatchEvent(new Event('input'));dv.focus()});
+  $('#dv').oninput=e=>{cell.d=canon(e.target.value.trim().toUpperCase());syncSheet();commit()};
+  $('#kn').oninput=e=>{cell.n=Math.max(0,Math.floor(+e.target.value||0));syncSheet();commit()};
+  $('#cmt').oninput=e=>{if(valid(cell.d)){const v=e.target.value.trim();if(v)prog.cm[cell.d]=v;else delete prog.cm[cell.d];commit()}};
+  sh.querySelectorAll('[data-cmp]').forEach(b=>b.onclick=()=>{cell.op=b.dataset.cmp;syncSheet();commit()});
+  ['q0','q1'].forEach((id,i)=>$('#'+id).oninput=e=>{cell.args=[...(cell.args||[])];cell.args[i]=e.target.value.trim().toUpperCase();cell.args.length=2;syncSheet();commit()});
+  sh.querySelectorAll('[data-op2]').forEach(b=>b.onclick=()=>{cell.op=b.dataset.op2;const n=SPEC[cell.op].length,a=[...(cell.args||[])];
+    if(cell.op==='INC'||cell.op==='DEC')cell.args=[a.find(x=>isWr(x))||'D0'];else if(cell.op==='ROR'||cell.op==='ROL')cell.args=[a.find(x=>isWr(x))||'D0','K1'];
+    else{while(a.length<n)a.push('');cell.args=a.slice(0,n)}buildArgs(cell);syncSheet();commit()});
+  $('#ip').onchange=e=>{cell.p=e.target.checked;commit()};
+  sh.querySelectorAll('[data-it]').forEach(b=>b.onclick=()=>{prog.it[cell.d]=b.dataset.it;syncSheet();commit()});
+  const vv=$('#vv');if(vv)vv.onclick=()=>{const u=prog.rows[r-1][c];u.v=!u.v;vv.classList.toggle('on',u.v);commit()};
+  sh.querySelectorAll('[data-op]').forEach(b=>b.onclick=()=>{const op=b.dataset.op;
+    if(op==='up')prog.rows.splice(r,0,emptyRow());else if(op==='dn')prog.rows.splice(r+1,0,emptyRow());else if(prog.rows.length>1)prog.rows.splice(r,1);else prog.rows[0]=emptyRow();
+    closeSheet()})}
+function fillToCoil(r){const row=prog.rows[r],up=prog.rows[r-1];let st=0;
+  for(let i=0;i<NC;i++){if(row[i].k)st=i+1;if(row[i].v||(up&&up[i].v))st=Math.max(st,i+1)}
+  for(let i=st;i<NC;i++)if(!row[i].k)row[i]={...row[i],k:'h',d:''}}
+function buildArgs(cell){const sp=SPEC[cell.op];const box=$('#iargs');if(!box)return;if(!sp){box.innerHTML='';return}
+  const L={s:sp.filter(t=>t==='s').length>1?['S1','S2']:['S'],d:['D'],n:['n(回転ビット数 K1〜K15)']},cnt={s:0,d:0,n:0};
+  box.innerHTML=sp.map((t,i)=>`<div class="f"><label for="ia${i}">${L[t][cnt[t]++]}</label><input id="ia${i}" autocomplete="off" autocapitalize="characters" spellcheck="false"></div>`).join('');
+  sp.forEach((t,i)=>{const el=$('#ia'+i);el.value=(cell.args||[])[i]||'';el.oninput=e=>{cell.args=[...(cell.args||[])];cell.args[i]=e.target.value.trim().toUpperCase();syncSheet();commit()}})}
+function syncSheet(){const cell=prog.rows[sel.r][sel.c],k=cell.k,d=cell.d,t=d[0];
+  $('#dbox').classList.toggle('hide',!k||!BITK.includes(k));
+  $('#qbox').classList.toggle('hide',k!=='q');$('#ibox').classList.toggle('hide',k!=='i');$('#opnd').classList.toggle('hide',k!=='q'&&k!=='i');
+  sh.querySelectorAll('[data-cmp]').forEach(b=>b.classList.toggle('on',b.dataset.cmp===cell.op));
+  sh.querySelectorAll('[data-op2]').forEach(b=>b.classList.toggle('on',b.dataset.op2===cell.op));
+  $('#ihelp').textContent=IHELP[cell.op]||'';
+  const tc=k==='o'&&valid(d)&&(t==='T'||t==='C');$('#kbox').classList.toggle('hide',!tc);
+  $('#klab').textContent=t==='T'?'設定値 K(0.1秒単位。K30=3秒)':'設定値 K(カウント数)';
+  $('#itbox').classList.toggle('hide',!(valid(d)&&t==='X'));
+  sh.querySelectorAll('[data-it]').forEach(b=>b.classList.toggle('pri',(prog.it[d]||'pb')===b.dataset.it));
+  const cmt=$('#cmt');if(document.activeElement!==cmt)cmt.value=prog.cm[d]||'';
+  let er='';
+  if(k==='q'||k==='i'){if(!cellOk(cell))er='オペランドの書き方を確認してください(書き込み先 D には D・K4Y・K4M などを指定)'}
+  else if(k&&k!=='h'){if(!valid(d))er='デバイスの書き方が正しくありません(例:X0、Y1F、M10、T0、C5)';
+    else if(isSM(d)&&k!=='a'&&k!=='b'&&k!=='p'&&k!=='f')er='SM(特殊リレー)は接点としてだけ使えます';
+    else if(k==='o'&&t==='X')er='入力Xにはコイルを出力できません';
+    else if(k==='s'&&(t==='T'||t==='C'||t==='X'))er='SETはY・Mに使います';}
+  $('#err').textContent=er}
+function commit(){render()}
+
+/* 試験盤の割付 */
+$('#bPanel').onclick=()=>{const cv=prog.cv;const ls=[0,1,2,3].map(i=>cv.ls[i]||['',[0,50,100,25][i]]);
+  sh.innerHTML=`<div class="shh"><b>試験盤の割付</b><button class="btn" id="shx">完了</button></div>
+  <p class="hint" style="margin:0">コンベアを動かす出力と、リミットスイッチ(LS)の入力を割り付けます。LSに割り付けたXは、実行時にワークの位置で自動的にON/OFFします。空欄は使いません。</p>
+  <div class="row"><div class="f" style="flex:1"><label for="cr">右行 出力</label><input id="cr" placeholder="例:Y0" autocapitalize="characters"></div>
+   <div class="f" style="flex:1"><label for="cl">左行 出力</label><input id="cl" placeholder="例:Y1" autocapitalize="characters"></div>
+   <div class="f" style="flex:1"><label for="ct">端から端まで(秒)</label><input id="ct" type="number" inputmode="decimal" min="1" max="60"></div></div>
+  ${ls.map((e,i)=>`<div class="row"><div class="f" style="flex:1"><label for="ld${i}">LS${i+1} 入力</label><input id="ld${i}" placeholder="例:X${6+i}" autocapitalize="characters"></div>
+   <div class="f" style="flex:1"><label for="lp${i}">位置(0=左端〜100=右端)</label><input id="lp${i}" type="number" inputmode="numeric" min="0" max="100"></div></div>`).join('')}
+  <p class="err" id="perr"></p>`;
+  $('#cr').value=cv.r;$('#cl').value=cv.l;$('#ct').value=cv.t;ls.forEach((e,i)=>{$('#ld'+i).value=e[0];$('#lp'+i).value=e[1]});
+  const before=JSON.stringify(prog);
+  const apply=()=>{prog.cv=normCv({r:$('#cr').value,l:$('#cl').value,t:$('#ct').value,ls:[0,1,2,3].map(i=>[$('#ld'+i).value,$('#lp'+i).value]).filter(e=>String(e[0]).trim())});
+    const bad=[prog.cv.r,prog.cv.l].filter(d=>d&&!/^Y[0-9A-F]{1,3}$/.test(d)).concat(prog.cv.ls.map(e=>e[0]).filter(d=>!/^X[0-9A-F]{1,3}$/.test(d)));
+    $('#perr').textContent=bad.length?'書き方を確認してください:'+bad.join('、')+'(出力はY、LSはX)':'';save()};
+  sh.querySelectorAll('input').forEach(el=>el.oninput=apply);
+  ov.classList.add('show');$('#shx').onclick=()=>{if(before!==JSON.stringify(prog))pushUndo(before);ov.classList.remove('show')}};
+/* 保存・読込 */
+$('#bIO').onclick=()=>{sh.innerHTML=`<div class="shh"><b>保存・読込</b><button class="btn" id="shx">閉じる</button></div>
+  <p style="margin:0;font-size:14px;color:var(--mut)">回路はこのブラウザに自動保存されています。別の端末へ移すときは、下の文字をコピーして、移した先で貼り付けて「読み込む」を押してください。</p>
+  <div class="f"><textarea id="ta" spellcheck="false"></textarea></div>
+  <div class="ops"><button class="btn pri" id="cp">コピー</button><button class="btn" id="ld">貼り付けた内容を読み込む</button></div><p class="err" id="ioerr"></p>`;
+  const ta=$('#ta');ta.value=JSON.stringify(prog);ov.classList.add('show');
+  $('#shx').onclick=()=>ov.classList.remove('show');
+  $('#cp').onclick=()=>{ta.select();navigator.clipboard?.writeText(ta.value).then(()=>$('#ioerr').textContent='コピーしました',()=>{try{document.execCommand('copy');$('#ioerr').textContent='コピーしました'}catch(e){$('#ioerr').textContent='選択済みです。長押しでコピーしてください'}})};
+  $('#ld').onclick=()=>{let p=null;try{p=norm(JSON.parse(ta.value))}catch(e){}
+    if(!p){$('#ioerr').textContent='読み込めませんでした。コピーした文字をそのまま貼り付けてください';return}
+    pushUndo(JSON.stringify(prog));prog=p;save();refresh();ov.classList.remove('show')}};
+
+refresh();setMode('edit');
+}
+</script>
+<script>if('serviceWorker'in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));</script>
+</body></html>
