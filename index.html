@@ -219,23 +219,27 @@ details.note p{margin:8px 0 2px;font-size:15px;white-space:pre-line}
 const NC=6,CW=54,OW=100,CH=58,X0=8,W=X0*2+NC*CW+OW,KEY='ladder-sim-v1';
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
-const blank=()=>({k:'',d:'',n:0,v:false,op:'',args:[],p:false});
+const blank=()=>({k:'',d:'',n:0,sv:'',hs:false,v:false,op:'',args:[],p:false});
 const emptyRow=()=>Array.from({length:7},blank);
 const isOutK=k=>k==='o'||k==='s'||k==='r'||k==='i';
 const BITK='abpfosr';
 const SM_C={SM400:'常時ON',SM401:'常時OFF',SM410:'0.1秒クロック',SM411:'0.2秒クロック',SM412:'1秒クロック',SM413:'2秒クロック'};
 const isSM=d=>Object.prototype.hasOwnProperty.call(SM_C,d);
 const canon=d=>{const m=/^([XY])0*([0-9A-F]+)$/.exec(d||'');if(!m)return d;const h=m[2]||'0';return m[1]+(/^[A-F]/.test(h)?'0'+h:h)};
-const valid=d=>/^[XY][0-9A-F]{1,3}$/.test(d)||/^[MTC]\d{1,4}$/.test(d)||isSM(d);
+const valid=d=>/^[XY][0-9A-F]{1,3}$/.test(d)||/^(M|T|C|ST)\d{1,4}$/.test(d)||isSM(d);
+const dt_=d=>isSM(d)?'SM':/^ST\d/.test(d)?'ST':(d||'')[0]||'';
+const isTim=d=>/^(T|ST)\d{1,4}$/.test(d);
 const colX=c=>X0+(c<NC?c*CW:NC*CW),colW=c=>c<NC?CW:OW;
 const KC=[['','空'],['h','横線'],['a','a接点'],['b','b接点'],['p','立上り'],['f','立下り'],['q','比較']];
 const KO=[['','空'],['o','OUT'],['s','SET'],['r','RST'],['i','応用命令']];
 const CMPS=['=','<>','>','<','>=','<='];
-const SPEC={MOV:['s','d'],BIN:['s','d'],BCD:['s','d'],'+':['s','s','d'],'-':['s','s','d'],'*':['s','s','d'],'/':['s','s','d'],INC:['d'],DEC:['d'],ROR:['d','n'],ROL:['d','n'],SFL:['d','n'],SFR:['d','n']};
+const SPEC={MOV:['s','d'],BIN:['s','d'],BCD:['s','d'],'+':['s','s','d'],'-':['s','s','d'],'*':['s','s','d'],'/':['s','s','d'],INC:['d'],DEC:['d'],ROR:['d','n'],ROL:['d','n'],SFL:['d','n'],SFR:['d','n'],PLS:['b'],PLF:['b'],FF:['b']};
 const IHELP={MOV:'S の値を D へ転送',BIN:'BCD(デジスイッチ等)を BIN に変換して D へ',BCD:'BIN を BCD に変換して D へ(7セグ表示等)。0〜9999',
  '+':'D = S1 + S2','-':'D = S1 − S2','*':'D(下位)・D+1(上位) = S1 × S2(32ビット)','/':'D = S1 ÷ S2 の商、D+1 = 余り',
- INC:'D を +1','DEC':'D を −1',ROR:'D(16ビット)を右へ n ビット回転',ROL:'D(16ビット)を左へ n ビット回転',SFL:'D(16ビット)を左へ n ビットシフト(空いたビットは0)',SFR:'D(16ビット)を右へ n ビットシフト(空いたビットは0)'};
-const RE_K=/^K-?\d{1,6}$/,RE_H=/^H[0-9A-F]{1,4}$/,RE_D=/^D\d{1,4}$/,RE_TC=/^[TC]\d{1,4}$/,RE_KN=/^K([1-4])([XYM])([0-9A-F]{1,4})$/;
+ INC:'D を +1','DEC':'D を −1',ROR:'D(16ビット)を右へ n ビット回転',ROL:'D(16ビット)を左へ n ビット回転',SFL:'D(16ビット)を左へ n ビットシフト(空いたビットは0)',SFR:'D(16ビット)を右へ n ビットシフト(空いたビットは0)',PLS:'入力の立上りで、D(Y・M)を1スキャンだけON',PLF:'入力の立下りで、D(Y・M)を1スキャンだけON',FF:'入力の立上りごとに、D(Y・M)のON/OFFを反転'};
+const BITOP=['PLS','PLF','FF'];
+const isBw=d=>/^[YM]/.test(d)&&valid(d);
+const RE_K=/^K-?\d{1,6}$/,RE_H=/^H[0-9A-F]{1,4}$/,RE_D=/^D\d{1,4}$/,RE_TC=/^(T|C|ST)\d{1,4}$/,RE_KN=/^K([1-4])([XYM])([0-9A-F]{1,4})$/;
 function knBits(s){const m=RE_KN.exec(s||'');if(!m)return null;const n=+m[1],t=m[2],hex=t!=='M';if(!hex&&!/^\d+$/.test(m[3]))return null;
   const b=parseInt(m[3],hex?16:10);return Array.from({length:n*4},(_,i)=>hex?canon(t+(b+i).toString(16).toUpperCase()):t+String(b+i))}
 const isRd=s=>RE_K.test(s)||RE_H.test(s)||RE_D.test(s)||RE_TC.test(s)||!!knBits(s);
@@ -244,9 +248,12 @@ const s16=v=>((v&0xFFFF)^0x8000)-0x8000;
 const nextD=s=>'D'+(+s.slice(1)+1);
 function cellOk(c){const a=c.args||[];
   if(c.k==='q')return CMPS.includes(c.op)&&a.length===2&&a.every(isRd);
-  if(c.k==='i'){const sp=SPEC[c.op];return!!sp&&a.length===sp.length&&sp.every((t,i)=>t==='s'?isRd(a[i]):t==='d'?isWr(a[i]):/^K([1-9]|1[0-5])$/.test(a[i]))}
+  if(c.k==='i'){const sp=SPEC[c.op];return!!sp&&a.length===sp.length&&sp.every((t,i)=>t==='s'?isRd(a[i]):t==='d'?isWr(a[i]):t==='b'?isBw(a[i]):/^K([1-9]|1[0-5])$/.test(a[i]))}
   return true}
-const destOf=c=>{const sp=SPEC[c.op];if(!sp)return'';const i=sp.indexOf('d');return(c.args||[])[i]||''};
+const destOf=c=>{const sp=SPEC[c.op];if(!sp)return'';let i=sp.indexOf('d');if(i<0)i=sp.indexOf('b');return(c.args||[])[i]||''};
+const svOf=c=>c.sv||('K'+(c.n||0));
+const svOk=s=>(RE_K.test(s)&&!s.includes('-')&&+s.slice(1)<=32767)||RE_D.test(s)||RE_H.test(s)||!!knBits(s);
+const svNorm=s=>{s=String(s||'').trim().toUpperCase();return /^\d+$/.test(s)?'K'+(+s):s};
 
 const PRESETS=[
 {name:'モーター正逆転(インターロック+切替待ち)',
@@ -317,7 +324,8 @@ function parseTok(t){let v=false;if(t.endsWith('|')){v=true;t=t.slice(0,-1)}
   const ps=t.split(':'),k=ps[0],U=s=>String(s||'').toUpperCase();
   if(k==='q')return{...blank(),k,v,op:ps[1],args:[U(ps[2]),U(ps[3])]};
   if(k==='i'){let op=U(ps[1]),p=false;if(op.length>1&&op.endsWith('P')&&SPEC[op.slice(0,-1)]){op=op.slice(0,-1);p=true}return{...blank(),k,v,op,p,args:ps.slice(2).map(U)}}
-  return{...blank(),k,d:canon(U(ps[1])),n:+ps[2]||0,v}}
+  const d=canon(U(ps[1])),x=ps[2]||'',hs=ps[3]==='H';
+  return{...blank(),k,d,n:/^\d+$/.test(x)?+x:0,sv:x?svNorm(x):'',hs,v}}
 function buildRows(lines){return lines.map(l=>{const t=l.trim().split(/\s+/).map(parseTok),row=emptyRow(),last=t[t.length-1];
   if(last&&isOutK(last.k)){const lead=t.slice(0,-1);lead.forEach((c,i)=>row[i]=c);for(let i=lead.length;i<NC;i++)row[i]={...blank(),k:'h'};row[NC]=last}
   else t.forEach((c,i)=>{if(i<NC)row[i]=c});return row})}
@@ -326,7 +334,7 @@ function normCv(c){c=c&&typeof c==='object'?c:{};const U=x=>canon(String(x||'').
   return{r:U(c.r),l:U(c.l),t:Math.min(60,Math.max(1,+c.t||5)),ls:(Array.isArray(c.ls)?c.ls:[]).slice(0,4).map(e=>[U(e?.[0]),Math.min(100,Math.max(0,+e?.[1]||0))])}}
 function norm(p){if(!p||!Array.isArray(p.rows)||!p.rows.length||!p.rows.every(r=>Array.isArray(r)&&r.length===7))return null;
   const ks=['','h','a','b','p','f','o','s','r','q','i'];
-  return{rows:p.rows.map(r=>r.map(c=>({k:ks.includes(c?.k)?c.k:'',d:canon(String(c?.d||'').toUpperCase()),n:Math.max(0,+c?.n||0),v:!!c?.v,
+  return{rows:p.rows.map(r=>r.map(c=>({k:ks.includes(c?.k)?c.k:'',d:canon(String(c?.d||'').toUpperCase()),n:Math.max(0,+c?.n||0),sv:c?.sv?svNorm(c.sv):'',hs:!!c?.hs,v:!!c?.v,
     op:String(c?.op||''),args:Array.isArray(c?.args)?c.args.slice(0,3).map(s=>String(s).toUpperCase()):[],p:!!c?.p}))),
     cm:typeof p.cm==='object'&&p.cm?p.cm:{},it:typeof p.it==='object'&&p.it?p.it:{},note:String(p.note||''),name:String(p.name||''),cv:normCv(p.cv)}}
 
@@ -340,11 +348,14 @@ const pushUndo=s=>{undo.push(s);if(undo.length>60)undo.shift()};
 /* ---------- シミュレーション ---------- */
 const tm=d=>tmr[d]||(tmr[d]={acc:0,k:0}),ct=d=>cnt[d]||(cnt[d]={cur:0,k:0});
 function rd(x){if(RE_K.test(x))return s16(parseInt(x.slice(1),10));if(RE_H.test(x))return s16(parseInt(x.slice(1),16));
-  if(RE_D.test(x))return dr[x]|0;if(x[0]==='T')return Math.floor((tmr[x]?.acc||0)/100);if(x[0]==='C')return cnt[x]?.cur||0;
+  if(RE_D.test(x))return dr[x]|0;if(isTim(x)){const o=tmr[x];return o?Math.floor(o.acc/(o.u||100)):0}if(/^C\d/.test(x))return cnt[x]?.cur||0;
   const b=knBits(x);if(!b)return 0;let v=0;b.forEach((d,i)=>{if(dev[d])v|=1<<i});return b.length===16?s16(v):v}
 function wr(x,v){if(RE_D.test(x)){dr[x]=s16(v);return}const b=knBits(x);if(b)b.forEach((d,i)=>dev[d]=!!((v>>i)&1))}
 const fail=(r,m)=>{opErr=(r+1)+'行目 '+m};
-function execI(c,p,r){const key='i@'+r;let go=p;if(c.p){go=p&&!edge[key];edge[key]=p}if(!go||!cellOk(c))return;const a=c.args;
+function execI(c,p,r){const key='i@'+r;
+  if(BITOP.includes(c.op)){if(!cellOk(c))return;const d=c.args[0],pr=!!edge[key];edge[key]=p;
+    if(c.op==='PLS')dev[d]=p&&!pr;else if(c.op==='PLF')dev[d]=!p&&pr;else if(p&&!pr)dev[d]=!dev[d];return}
+  let go=p;if(c.p){go=p&&!edge[key];edge[key]=p}if(!go||!cellOk(c))return;const a=c.args;
   switch(c.op){
   case'MOV':wr(a[1],rd(a[0]));break;
   case'BCD':{const v=rd(a[0]);if(v<0||v>9999){fail(r,'BCD:'+v+' は 0〜9999 の範囲外です');break}wr(a[1],parseInt(String(v),16));break}
@@ -364,13 +375,15 @@ function cmp(c){if(!cellOk(c))return false;const x=rd(c.args[0]),y=rd(c.args[1])
 function setSM(){dev.SM400=true;dev.SM401=false;dev.SM410=simT%200<100;dev.SM411=simT%400<200;dev.SM412=simT%1000<500;dev.SM413=simT%2000<1000}
 function conducts(c){if(c.k==='h')return true;if(c.k==='q')return cmp(c);if(!'abpf'.includes(c.k)||!c.k||!valid(c.d))return false;
   const v=!!dev[c.d],p=!!prev[c.d];return c.k==='a'?v:c.k==='b'?!v:c.k==='p'?v&&!p:!v&&p}
-function exec(c,p,dt,r){if(c.k==='i'){execI(c,p,r);return}const d=c.d;if(!valid(d)||isSM(d))return;const t=d[0];
+function exec(c,p,dt,r){if(c.k==='i'){execI(c,p,r);return}const d=c.d;if(!valid(d)||isSM(d))return;const t=dt_(d);
   if(c.k==='o'){
-    if(t==='T'){const o=tm(d);o.k=c.n;if(p){o.acc=Math.min(o.acc+dt,c.n*100);dev[d]=o.acc>=c.n*100}else{o.acc=0;dev[d]=false}}
-    else if(t==='C'){const o=ct(d),key=d+'@'+r;o.k=c.n;if(p&&!edge[key]&&o.cur<c.n)o.cur++;edge[key]=p;dev[d]=o.cur>=c.n}
+    if(t==='T'||t==='ST'){const o=tm(d),sv=svOf(c);if(!svOk(sv))return;const k=Math.max(0,rd(sv)),u=c.hs?10:100,lim=k*u;o.k=k;o.u=u;o.hs=c.hs;
+      if(p){o.acc=Math.min(o.acc+dt,lim);if(o.acc>=lim)dev[d]=true;else if(t==='T')dev[d]=false}
+      else if(t==='T'){o.acc=0;dev[d]=false}}
+    else if(t==='C'){const o=ct(d),key=d+'@'+r,sv=svOf(c);if(!svOk(sv))return;const k=Math.max(0,rd(sv));o.k=k;if(p&&!edge[key]&&o.cur<k)o.cur++;edge[key]=p;dev[d]=o.cur>=k}
     else if(t!=='X')dev[d]=p}
-  else if(c.k==='s'){if(p&&t!=='X')dev[d]=true}
-  else if(c.k==='r'){if(p){dev[d]=false;if(t==='T')tm(d).acc=0;if(t==='C')ct(d).cur=0}}}
+  else if(c.k==='s'){if(p&&(t==='Y'||t==='M'))dev[d]=true}
+  else if(c.k==='r'){if(p){dev[d]=false;if(t==='T'||t==='ST')tm(d).acc=0;if(t==='C')ct(d).cur=0}}}
 function scan(dt){const rows=prog.rows,R=rows.length;nodes=[];cond=[];
   for(let r=0;r<R;r++){nodes.push(Array(8).fill(false));cond.push(Array(7).fill(false))}
   let s=0;
@@ -453,7 +466,7 @@ function updatePanel(){if(mode!=='panel')return;
 function scan0(){for(const d in inp)dev[d]=!!inp[d];scan(0)}
 function tick(){const now=performance.now(),dt=Math.min(now-last,100)*speed;last=now;if(mode==='panel')panelStep(dt);else conveyor(dt);
   simT+=dt;setSM();for(const d in inp)dev[d]=!!inp[d];scan(dt);
-  if(!raf)raf=requestAnimationFrame(()=>{raf=0;const sig=JSON.stringify([nodes,cond,dev,Object.keys(tmr).map(k=>Math.floor(tmr[k].acc/100)),cnt,dr,opErr,Math.round(wp*2)]);if(sig!==lastSig){lastSig=sig;render();updateIO()}})}
+  if(!raf)raf=requestAnimationFrame(()=>{raf=0;const sig=JSON.stringify([nodes,cond,dev,Object.keys(tmr).map(k=>Math.floor(tmr[k].acc/10)),cnt,dr,opErr,Math.round(wp*2)]);if(sig!==lastSig){lastSig=sig;render();updateIO()}})}
 function startRun(){if(timer)return;last=performance.now();timer=setInterval(tick,20);$('#bRun').textContent='■ 停止';$('#bRun').className='btn stop'}
 function stopRun(){clearInterval(timer);timer=0;$('#bRun').textContent='▶ 運転';$('#bRun').className='btn pri'}
 function resetDev(){dev={};prev={};tmr={};cnt={};edge={};dr={};opErr='';simT=0;nodes=null;cond=null;lastSig='';
@@ -488,10 +501,10 @@ function cellSvg(c,r,col,run){
     o+=`<path d="M${cx-6} ${y-12}Q${cx-14} ${y} ${cx-6} ${y+12}M${cx+6} ${y-12}Q${cx+14} ${y} ${cx+6} ${y+12}" stroke="${on?ON:'var(--ink)'}" stroke-width="${on?3:2}" fill="none"/>`;
     if(run&&dev[c.d])o+=`<circle cx="${cx}" cy="${y}" r="4.5" fill="${ON}"/>`;
     o+=lab(cx,y-17);
-    const t=c.d[0];
-    if(valid(c.d)&&(t==='T'||t==='C')){
-      let s='K'+c.n;
-      if(run){s=t==='T'?((tmr[c.d]?.acc||0)/1000).toFixed(1)+'/'+(c.n/10).toFixed(1)+'秒':(cnt[c.d]?.cur||0)+'/'+c.n}
+    const t=dt_(c.d);
+    if(valid(c.d)&&(t==='T'||t==='C'||t==='ST')){
+      const sv=svOf(c);let s=(c.hs&&t!=='C'?'H ':'')+sv;
+      if(run&&svOk(sv)){const k=Math.max(0,rd(sv));if(t==='C')s=(cnt[c.d]?.cur||0)+'/'+k;else{const u=c.hs?10:100,f=c.hs?2:1;s=((tmr[c.d]?.acc||0)/1000).toFixed(f)+'/'+(k*u/1000).toFixed(f)+'秒'}}
       o+=`<text x="${x+4}" y="${y-7}" font-size="11" font-weight="700" fill="${run?ON:'var(--mut)'}">${esc(s)}</text>`}
     if(cm)o+=`<text x="${x+4}" y="${y+26}" font-size="10" fill="var(--mut)">${esc(short(cm,8))}</text>`}
   else if(k==='q'){
@@ -509,7 +522,7 @@ function cellSvg(c,r,col,run){
     o+=`<text x="${bx+bw/2}" y="${y-3}" text-anchor="middle" font-size="12" font-weight="700" fill="${tc}">${esc((c.op||'?')+(c.p?'P':''))}</text>`;
     o+=`<text x="${bx+bw/2}" y="${y+11}" text-anchor="middle" font-size="${as.length>12?9.5:10.5}" font-weight="700" fill="${tc}">${esc(as||'?')}</text>`;
     const dd=destOf(c);
-    if(run&&ok&&dd)o+=`<text x="${bx}" y="${y+28}" font-size="10" font-weight="700" fill="${ON}">${esc(dd)} = ${rd(dd)}</text>`}
+    if(run&&ok&&dd)o+=`<text x="${bx}" y="${y+28}" font-size="10" font-weight="700" fill="${ON}">${esc(dd)} = ${BITOP.includes(c.op)?(dev[dd]?'ON':'OFF'):rd(dd)}</text>`}
   else if(k==='s'||k==='r'){
     const bx=x+12,bw=w-16;
     o+=ln(x,bx,L);
@@ -528,16 +541,18 @@ function render(){
   svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
   svg.style.width=zoom?W*1.25+'px':'100%';svg.style.maxWidth=zoom?'none':'720px';svg.style.aspectRatio=`${W}/${H}`;
   svg.innerHTML=s}
-function used(){const m={X:new Set,Y:new Set,M:new Set,T:new Set,C:new Set,D:new Set},KX=new Set,KY=new Set,Kyo=new Set;
+function used(){const m={X:new Set,Y:new Set,M:new Set,T:new Set,ST:new Set,C:new Set,D:new Set},KX=new Set,KY=new Set,Kyo=new Set;
   for(const row of prog.rows)for(const c of row){
-    if(c.k&&BITK.includes(c.k)&&valid(c.d)&&!isSM(c.d))m[c.d[0]].add(c.d);
+    if(c.k&&BITK.includes(c.k)&&valid(c.d)&&!isSM(c.d))m[dt_(c.d)].add(c.d);
+    if(c.k==='o'&&(c.sv||'').startsWith('D')&&RE_D.test(c.sv))m.D.add(c.sv);
     if(c.k==='q'||c.k==='i'){const a=c.args||[],dd=c.k==='i'?destOf(c):'';
       a.forEach(x=>{if(RE_D.test(x)){m.D.add(x);if(x===dd&&(c.op==='*'||c.op==='/'))m.D.add(nextD(x))}
-        else if(RE_TC.test(x))m[x[0]].add(x);
+        else if(RE_TC.test(x))m[dt_(x)].add(x);
+        else if(BITOP.includes(c.op)&&isBw(x))m[dt_(x)].add(x);
         else{const b=knBits(x);if(!b)return;const t=x[2];if(t==='X')KX.add(x);else if(t==='Y'){if(c.k==='i'&&c.op==='BCD'&&x===dd)KY.add(x);else Kyo.add(x)}else b.forEach(d=>m.M.add(d))}})}}
   const xb=new Set([...KX].flatMap(knBits)),yb=new Set([...KY].flatMap(knBits));
   Kyo.forEach(g=>knBits(g).forEach(d=>{if(!yb.has(d))m.Y.add(d)}));
-  const srt=(t,a)=>[...a].sort((p,q)=>(t==='X'||t==='Y')?parseInt(p.slice(1),16)-parseInt(q.slice(1),16):+p.slice(1)-+q.slice(1));
+  const srt=(t,a)=>[...a].sort((p,q)=>(t==='X'||t==='Y')?parseInt(p.slice(1),16)-parseInt(q.slice(1),16):+p.replace(/^\D+/,'')-+q.replace(/^\D+/,''));
   for(const t in m)m[t]=srt(t,m[t]);
   const lsd=new Set(prog.cv.ls.map(e=>e[0]));m.X=m.X.filter(d=>!xb.has(d)&&!lsd.has(d));m.Y=m.Y.filter(d=>!yb.has(d));m.KX=[...KX];m.KY=[...KY];return m}
 function applyDsw(){if(!prog)return;for(const g of used().KX){const b=knBits(g),n=b.length/4,v=dswV[g]||(dswV[g]=Array(n).fill(0));
@@ -545,7 +560,7 @@ function applyDsw(){if(!prog)return;for(const g of used().KX){const b=knBits(g),
 function renderIO(){const u=used(),cm=prog.cm;
   $('#ins').innerHTML=u.X.map(d=>`<button class="in ${({sw:'sw',es:'es'})[prog.it[d]]||'pb'}" data-d="${esc(d)}"${prog.it[d]==='sw'||prog.it[d]==='es'?' data-lk="1"':''}><i></i><b>${esc(d)}</b><span>${esc(cm[d]||'')}</span></button>`).join('')||'<span class="chip">入力なし</span>';
   $('#outs').innerHTML=u.Y.map(d=>`<div class="lamp" data-d="${esc(d)}" style="--lc:${lampColor(cm[d]||'')}"><i></i><b>${esc(d)}</b><span>${esc(cm[d]||'')}</span></div>`).join('')||'<span class="chip">出力なし</span>';
-  const mon=[...u.M,...u.T,...u.C];$('#monH').classList.toggle('hide',!mon.length&&!u.D.length);
+  const mon=[...u.M,...u.T,...u.ST,...u.C];$('#monH').classList.toggle('hide',!mon.length&&!u.D.length);
   $('#mon').innerHTML=mon.map(d=>`<span class="chip" data-d="${esc(d)}">${esc(d)} <small>${esc(cm[d]||'')}</small> <em></em></span>`).join('')
    +u.D.map(d=>`<span class="chip" data-w="${esc(d)}">${esc(d)} <small>${esc(cm[d]||'')}</small> <em></em></span>`).join('');
   $('#cvH').classList.toggle('hide',!cvOn());$('#cvw').classList.toggle('hide',!cvOn());
@@ -556,10 +571,10 @@ function renderIO(){const u=used(),cm=prog.cm;
   $('#seg').innerHTML=u.KY.map(g=>{const b=knBits(g);return`<div class="panel"><div class="pl"><b>${esc(g)}</b> ${esc(cm[g]||'')}<small>${b[0]}〜${b[b.length-1]}</small></div><div class="s7" data-g="${g}"></div></div>`}).join('');
   updateIO()}
 function updateIO(){
-  document.querySelectorAll('#io [data-d]').forEach(el=>{const d=el.dataset.d,t=d[0];
+  document.querySelectorAll('#io [data-d]').forEach(el=>{const d=el.dataset.d,t=dt_(d);
     el.classList.toggle('on',t==='X'?!!inp[d]:!!dev[d]);
     const em=el.querySelector('em');
-    if(em){if(t==='T')em.textContent=((tmr[d]?.acc||0)/1000).toFixed(1)+'s';else if(t==='C')em.textContent=String(cnt[d]?.cur||0)}});
+    if(em){if(t==='T'||t==='ST')em.textContent=((tmr[d]?.acc||0)/1000).toFixed(tmr[d]?.hs?2:1)+'s';else if(t==='C')em.textContent=String(cnt[d]?.cur||0)}});
   document.querySelectorAll('#io [data-w]').forEach(el=>{el.querySelector('em').textContent=String(dr[el.dataset.w]|0)});
   document.querySelectorAll('#dsw output').forEach(el=>{el.textContent=String(dswV[el.dataset.g]?.[+el.dataset.i]||0)});
   document.querySelectorAll('#seg .s7').forEach(el=>{const b=knBits(el.dataset.g),n=b.length/4;let s='';
@@ -658,10 +673,11 @@ function drawSheet(){const {r,c}=sel,cell=prog.rows[r][c],out=c===NC,K=out?KO:KC
   sh.innerHTML=`<div class="shh"><b>${r+1}行目・${out?'出力欄':(c+1)+'列目'}</b><button class="btn" id="shx">完了</button></div>
   <div class="pal">${K.map(([k,l])=>`<button data-k="${k}" class="${cell.k===k?'on':''}">${icon(k)}<span>${l}</span></button>`).join('')}${out||r===0?'':`<button id="vv" class="${prog.rows[r-1][c].v?'on':''}"><svg width="44" height="22" viewBox="0 0 44 22"><path d="M2 11H34M34 0V11" stroke="currentColor" stroke-width="2" fill="none"/></svg><span>縦線(右端↑)</span></button>`}</div>
   <div id="dbox">
-   <div class="f"><label for="dv">デバイス(X・Yは16進、M・T・Cは10進。SM400=常時ON、SM412=1秒クロック)</label>
-    <div class="row" style="margin-bottom:6px">${'XYMTC'.split('').map(l=>`<button class="btn lt" data-l="${l}">${l}</button>`).join('')}</div>
+   <div class="f"><label for="dv">デバイス(X・Yは16進、M・T・ST・Cは10進。ST=積算タイマ、SM400=常時ON、SM412=1秒クロック)</label>
+    <div class="row" style="margin-bottom:6px">${['X','Y','M','T','ST','C'].map(l=>`<button class="btn lt" data-l="${l}">${l}</button>`).join('')}</div>
     <div class="row" style="flex-wrap:nowrap"><input id="dv" autocomplete="off" autocapitalize="characters" spellcheck="false" style="flex:1"><select class="btn" id="pick" aria-label="試験盤の機器から選ぶ" style="max-width:170px"></select></div></div>
-   <div class="f" id="kbox"><label for="kn" id="klab">設定値 K</label><input id="kn" type="number" inputmode="numeric" min="0"></div>
+   <div class="f" id="kbox"><label for="kn" id="klab">設定値</label><input id="kn" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="例:K30、30、D0">
+    <div class="row" id="hsbox" style="margin-top:6px"><button class="btn" data-hs="0">低速(100ms単位)</button><button class="btn" data-hs="1">高速(10ms単位・OUTH)</button></div></div>
    <div class="f"><label for="cmt">コメント(同じデバイス全体に付きます)</label><input id="cmt" maxlength="16"></div>
    <div class="f" id="itbox"><label>入力の種類</label><div class="row"><button class="btn" data-it="pb">押ボタン(押す間ON)</button><button class="btn" data-it="sw">切換スイッチ</button><button class="btn" data-it="es">非常停止(押しロック)</button></div></div>
    </div>
@@ -677,7 +693,7 @@ function drawSheet(){const {r,c}=sel,cell=prog.rows[r][c],out=c===NC,K=out?KO:KC
   <p class="hint" id="opnd" style="margin:8px 0 0">オペランド:K10=10進定数、H1F=16進定数、D0=データレジスタ、K4X10=X10〜X1Fの16点(K1〜K4で4〜16点)、T0・C0=現在値</p>
   <p class="err" id="err"></p>
   <div class="ops"><button class="btn" data-op="up">上に行を挿入</button><button class="btn" data-op="dn">下に行を挿入</button><button class="btn" data-op="del">この行を削除</button></div>`;
-  $('#dv').value=cell.d;$('#kn').value=cell.n||'';lastArg=0;
+  $('#dv').value=cell.d;$('#kn').value=cell.sv||(cell.n?'K'+cell.n:'');lastArg=0;
   const qa=cell.args||[];$('#q0').value=qa[0]||'';$('#q1').value=qa[1]||'';buildArgs(cell);syncSheet();
   $('#shx').onclick=closeSheet;
   sh.querySelectorAll('.pal button[data-k]').forEach(b=>b.onclick=()=>{const k=b.dataset.k;cell.k=k;
@@ -694,7 +710,8 @@ function drawSheet(){const {r,c}=sel,cell=prog.rows[r][c],out=c===NC,K=out?KO:KC
     if(!prog.cm[v]){const n=pickWords().find(e=>e[1]===v);if(n)prog.cm[v]=n[0]}};
   sh.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{const dv=$('#dv');let n=dv.value.replace(/^[A-Z]+/i,'');if(!n)n='0';dv.value=b.dataset.l+n;dv.dispatchEvent(new Event('input'));dv.focus()});
   $('#dv').oninput=e=>{cell.d=canon(e.target.value.trim().toUpperCase());syncSheet();commit()};
-  $('#kn').oninput=e=>{cell.n=Math.max(0,Math.floor(+e.target.value||0));syncSheet();commit()};
+  $('#kn').oninput=e=>{cell.sv=svNorm(e.target.value);cell.n=/^K\d+$/.test(cell.sv)?+cell.sv.slice(1):0;syncSheet();commit()};
+  sh.querySelectorAll('[data-hs]').forEach(b=>b.onclick=()=>{cell.hs=b.dataset.hs==='1';syncSheet();commit()});
   $('#cmt').oninput=e=>{if(valid(cell.d)){const v=e.target.value.trim();if(v)prog.cm[cell.d]=v;else delete prog.cm[cell.d];commit()}};
   sh.querySelectorAll('[data-cmp]').forEach(b=>b.onclick=()=>{cell.op=b.dataset.cmp;syncSheet();commit()});
   ['q0','q1'].forEach((id,i)=>$('#'+id).oninput=e=>{cell.args=[...(cell.args||[])];cell.args[i]=e.target.value.trim().toUpperCase();cell.args.length=2;syncSheet();commit()});
@@ -716,17 +733,19 @@ function pickWords(){const w=[];if(pn.DSW)w.push(['DSW','K1'+pn.DSW]);if(pn.DPL1
   const ls=['LS3','LS4','LS5'].map(k=>pn[k]);if(ls[0]&&ls[1]===hx(ls[0],1)&&ls[2]===hx(ls[0],2))w.push(['LS3〜5(+次の1点)','K1'+ls[0]]);return w}
 let lastArg=0;
 function buildArgs(cell){const sp=SPEC[cell.op];const box=$('#iargs');if(!box)return;if(!sp){box.innerHTML='';return}
-  const L={s:sp.filter(t=>t==='s').length>1?['S1','S2']:['S'],d:['D'],n:['n(回転ビット数 K1〜K15)']},cnt={s:0,d:0,n:0};
+  const L={s:sp.filter(t=>t==='s').length>1?['S1','S2']:['S'],d:['D'],b:['D(Y・M のビット)'],n:['n(ビット数 K1〜K15)']},cnt={s:0,d:0,b:0,n:0};
   box.innerHTML=sp.map((t,i)=>`<div class="f"><label for="ia${i}">${L[t][cnt[t]++]}</label><input id="ia${i}" autocomplete="off" autocapitalize="characters" spellcheck="false"></div>`).join('');
   sp.forEach((t,i)=>{const el=$('#ia'+i);el.onfocus=()=>{lastArg=i};el.value=(cell.args||[])[i]||'';el.oninput=e=>{cell.args=[...(cell.args||[])];cell.args[i]=e.target.value.trim().toUpperCase();syncSheet();commit()}})}
-function syncSheet(){const cell=prog.rows[sel.r][sel.c],k=cell.k,d=cell.d,t=d[0];
+function syncSheet(){const cell=prog.rows[sel.r][sel.c],k=cell.k,d=cell.d,t=dt_(d);
   $('#dbox').classList.toggle('hide',!k||!BITK.includes(k));
   $('#qbox').classList.toggle('hide',k!=='q');$('#ibox').classList.toggle('hide',k!=='i');$('#opnd').classList.toggle('hide',k!=='q'&&k!=='i');
   sh.querySelectorAll('[data-cmp]').forEach(b=>b.classList.toggle('on',b.dataset.cmp===cell.op));
   sh.querySelectorAll('[data-op2]').forEach(b=>b.classList.toggle('on',b.dataset.op2===cell.op));
   $('#ihelp').textContent=IHELP[cell.op]||'';
-  const tc=k==='o'&&valid(d)&&(t==='T'||t==='C');$('#kbox').classList.toggle('hide',!tc);
-  $('#klab').textContent=t==='T'?'設定値 K(0.1秒単位。K30=3秒)':'設定値 K(カウント数)';
+  const tc=k==='o'&&valid(d)&&(t==='T'||t==='C'||t==='ST');$('#kbox').classList.toggle('hide',!tc);
+  $('#hsbox').classList.toggle('hide',!(t==='T'||t==='ST'));sh.querySelectorAll('[data-hs]').forEach(b=>b.classList.toggle('pri',(b.dataset.hs==='1')===!!cell.hs));
+  $('#klab').textContent=t==='C'?'設定値(カウント数。K5、D0 など)':`設定値(${cell.hs?'0.01秒':'0.1秒'}単位。K30、D0 など)${t==='ST'?' ※積算タイマ:コイルOFFでも値と接点を保持':''}`;
+  $('#ip').closest('label').classList.toggle('hide',BITOP.includes(cell.op));
   $('#itbox').classList.toggle('hide',!(valid(d)&&t==='X'));
   sh.querySelectorAll('[data-it]').forEach(b=>b.classList.toggle('pri',(prog.it[d]||'pb')===b.dataset.it));
   const cmt=$('#cmt');if(document.activeElement!==cmt)cmt.value=prog.cm[d]||'';
@@ -735,7 +754,8 @@ function syncSheet(){const cell=prog.rows[sel.r][sel.c],k=cell.k,d=cell.d,t=d[0]
   else if(k&&k!=='h'){if(!valid(d))er='デバイスの書き方が正しくありません(例:X0、Y1F、M10、T0、C5)';
     else if(isSM(d)&&k!=='a'&&k!=='b'&&k!=='p'&&k!=='f')er='SM(特殊リレー)は接点としてだけ使えます';
     else if(k==='o'&&t==='X')er='入力Xにはコイルを出力できません';
-    else if(k==='s'&&(t==='T'||t==='C'||t==='X'))er='SETはY・Mに使います';}
+    else if(k==='s'&&!(t==='Y'||t==='M'))er='SETはY・Mに使います';
+    else if(tc&&!svOk(svOf(cell)))er='設定値の書き方を確認してください(例:K30、30、D0)';}
   $('#err').textContent=er}
 function commit(){render()}
 
